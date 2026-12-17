@@ -342,3 +342,152 @@ body[data-customer-page] main>.promotion-section{animation:customerPageEnter .24
 
 /* Mobile quick navigation replaces the desktop hero shortcuts */
 @media(max-width:740px){.hero-quick-panel{display:none!important}}
+
+
+/* ─────────────────────────────────────────────────────────────
+   SRI HASH UI refinement · customer storefront
+   Keeps the existing warm-gold identity and same-app page router.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 20px;
+}
+.site-header {
+  box-shadow: 0 8px 28px rgba(34,27,19,.045);
+}
+.main-nav > a[aria-current="page"]:not(.nav-cta) {
+  color: #8b6d3b;
+  position: relative;
+}
+.main-nav > a[aria-current="page"]:not(.nav-cta)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 2px;
+  background: var(--gold);
+}
+.nav-cta {
+  border-radius: 999px;
+  transition: background .2s, border-color .2s, transform .2s;
+}
+.nav-cta:hover {
+  background: #f3ecdf;
+  border-color: #ad8f5a;
+  transform: translateY(-1px);
+}
+.hero {
+  background:
+    radial-gradient(ellipse at 78% 40%, rgba(190,157,98,.13), transparent 34%),
+    linear-gradient(125deg, #211c17 0%, #29231c 55%, #1a1713 100%);
+}
+.art-medallion {
+  border-radius: 47% 47% 44% 44%;
+  backdrop-filter: blur(2px);
+}
+.button {
+  border-radius: 7px;
+}
+.button:focus-visible,
+.nav-cta:focus-visible,
+.category-chip:focus-visible,
+.product-enquire:focus-visible {
+  outline: 3px solid rgba(189,155,94,.55);
+  outline-offset: 3px;
+}
+.product-card {
+  overflow: hidden;
+  border: 1px solid rgba(225,216,202,.82);
+  border-radius: var(--ui-radius-md);
+  background: rgba(255,255,255,.78);
+  box-shadow: 0 7px 24px rgba(34,27,19,.035);
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.product-card:hover {
+  transform: translateY(-3px);
+  border-color: #d5c3a2;
+  box-shadow: 0 16px 34px rgba(34,27,19,.09);
+}
+.product-visual {
+  border-radius: 0;
+}
+.product-info {
+  padding: 16px 17px 0;
+}
+.product-actions {
+  margin: 14px 17px 0;
+}
+.category-chip {
+  border-radius: 999px;
+}
+.saved-filter {
+  border-radius: 999px;
+}
+.service-card {
+  transition: background .2s ease, transform .2s ease;
+}
+.service-card:hover {
+  background: rgba(255,255,255,.42);
+}
+.booking-card,
+.feedback-card,
+.design-dialog-shell {
+  border-radius: var(--ui-radius-lg);
+  overflow: hidden;
+}
+.field input,
+.field select,
+.field textarea,
+.search-box input {
+  border-radius: var(--ui-radius-sm);
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  box-shadow: 0 0 0 3px rgba(189,155,94,.13);
+}
+.quality-card,
+.info-disclosure,
+.advanced-fields,
+.optional-form-details {
+  border-radius: var(--ui-radius-md);
+}
+.google-action .button {
+  border-radius: 999px;
+}
+.mobile-quick-nav {
+  box-shadow: 0 -9px 30px rgba(30,24,18,.07);
+}
+.mobile-quick-nav a {
+  border-radius: 12px;
+  transition: background .18s ease, color .18s ease;
+}
+.mobile-quick-nav a[aria-current="page"] {
+  background: rgba(189,155,94,.13);
+  color: #76572b;
+}
+.toast {
+  border-radius: 999px;
+}
+@media (hover: none) {
+  .product-card:hover,
+  .service-card:hover {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-card,
+  .service-card,
+  .nav-cta,
+  .mobile-quick-nav a {
+    transition: none !important;
+  }
+  body[data-customer-page] main > .hero,
+  body[data-customer-page] main > .section,
+  body[data-customer-page] main > .booking-section,
+  body[data-customer-page] main > .promotion-section {
+    animation: none !important;
+  }
+}
