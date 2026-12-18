@@ -1,12 +1,23 @@
 name = "sri-hash-jewellers"
-pages_build_output_dir = "./site"
+main = "./dist/worker/index.js"
 compatibility_date = "2026-12-03"
+workers_dev = true
+
+# Compile the existing file-based Functions handlers into a Worker bundle.
+# Wrangler runs this command during both "wrangler dev" and "wrangler deploy".
+[build]
+command = "npx wrangler pages functions build --outdir=./dist/worker"
+
+# Run API requests through the compiled router; serve all other files as static assets.
+[assets]
+directory = "./site"
+binding = "ASSETS"
+run_worker_first = ["/api", "/api/*"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "sri-hash-jewellers"
 database_id = "4bb17304-0ccc-4cf3-bc27-e85236f02ea5"
-preview_database_id = "DB"
 migrations_dir = "migrations"
 
 [vars]

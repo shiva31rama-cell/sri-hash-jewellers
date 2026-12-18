@@ -1,4 +1,4 @@
-name: Cloudflare Pages and local D1 integration smoke
+name: Cloudflare Workers and local D1 integration smoke
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  pages-d1-integration:
+  workers-d1-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -35,14 +35,14 @@ jobs:
         run: |
           printf 'SESSION_SECRET="%s"\nADMIN_SETUP_TOKEN="%s"\n' "$SESSION_SECRET" "$ADMIN_SETUP_TOKEN" > .dev.vars
 
-      - name: Apply all migrations to an isolated local D1 database and test Pages Functions
+      - name: Apply all migrations to an isolated local D1 database and test the Worker
         run: |
           set -euo pipefail
           npx wrangler d1 migrations apply sri-hash-jewellers --local --persist-to .wrangler/integration-state --config wrangler.toml
-          npx wrangler pages dev site --persist-to .wrangler/integration-state --log-level error > /tmp/sri-hash-pages-dev.log 2>&1 &
-          PAGES_PID=$!
+          npx wrangler dev --local --persist-to .wrangler/integration-state --port 8788 --log-level error > /tmp/sri-hash-worker-dev.log 2>&1 &
+          WORKER_PID=$!
           cleanup() {
-            kill "$PAGES_PID" 2>/dev/null || true
+            kill "$WORKER_PID" 2>/dev/null || true
             rm -f .dev.vars
           }
           trap cleanup EXIT
@@ -57,16 +57,16 @@ jobs:
           done
 
           if [ "$READY" -ne 1 ]; then
-            cat /tmp/sri-hash-pages-dev.log
-            echo "Cloudflare Pages local server did not become ready."
+            cat /tmp/sri-hash-worker-dev.log
+            echo "Cloudflare Worker local server did not become ready."
             exit 1
           fi
 
           node scripts/pages-integration-smoke.mjs
 
-      - name: Show local Pages logs on failure
+      - name: Show local Worker logs on failure
         if: failure()
         run: |
-          if [ -f /tmp/sri-hash-pages-dev.log ]; then
-            cat /tmp/sri-hash-pages-dev.log
+          if [ -f /tmp/sri-hash-worker-dev.log ]; then
+            cat /tmp/sri-hash-worker-dev.log
           fi

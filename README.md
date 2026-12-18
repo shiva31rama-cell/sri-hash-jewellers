@@ -1,6 +1,6 @@
 # SRI HASH Jewellers
 
-A customer-facing jewellery website and private owner workspace for SRI HASH Jewellers, Bhimavaram. The application uses Cloudflare Pages, Pages Functions and Cloudflare D1. There is no frontend build step.
+A customer-facing jewellery website and private owner workspace for SRI HASH Jewellers, Bhimavaram. The application uses Cloudflare Workers, Workers Static Assets and Cloudflare D1. The existing file-based API handlers in `functions/` are compiled into a Worker bundle by Wrangler during local development and deployment; the customer frontend itself has no framework build step.
 
 **The working branch is `main`.** Project reviews, implementation and documentation are committed directly to `main`; do not create additional development branches for this work.
 
@@ -36,8 +36,9 @@ All `/api/admin/*` routes require a valid owner session. Customer browsing remai
 
 | Component | Role | State in this implementation |
 |---|---|---|
-| Cloudflare Pages | Hosts `site/` and Pages Functions | Code prepared; deployment not performed here |
-| Pages Functions | API and server-side validation | Included |
+| Cloudflare Workers | Runs the API Worker and serves the website | Worker deployment configuration included |
+| Workers Static Assets | Serves `site/` and routes `/api` requests through the Worker first | Configured |
+| Existing Functions source | File-based API handlers in `functions/`, compiled into `dist/worker/index.js` | Wrangler build command configured |
 | Cloudflare D1 | Business records, bookings, feedback metadata, analytics and bills | `DB` binding configured in Wrangler; verify target before deployment |
 | Cloudflare R2 | Public media and private attachments | **Not connected in this phase** |
 | Firebase Authentication | Future optional customer Google sign-in | **Not integrated yet** |
@@ -49,13 +50,13 @@ The API detects when the R2 `MEDIA` binding is absent. Upload and file-retrieval
 
 ## Cloudflare configuration
 
-Wrangler configuration specifies Pages output `site`, D1 binding `DB`, and database name `sri-hash-jewellers`. The R2 binding is intentionally omitted until the bucket is created and verified.
+Wrangler config points `main` to `./dist/worker/index.js`, generated from `functions/` by `npx wrangler pages functions build --outdir=./dist/worker`. The `[build]` command runs as part of `wrangler dev` and `wrangler deploy`. Workers Static Assets serves `site/`; `assets.run_worker_first` sends `/api` and `/api/*` requests through the compiled API router. `site/.assetsignore` excludes the Pages-only `_routes.json` file from public assets. D1 remains bound as `DB` to the existing database ID. The R2 binding is intentionally omitted until the requested Trash/Restore behavior is implemented and verified.
 
 Before running migrations or deploying, compare the D1 ID in `wrangler.toml` with the intended database in the Cloudflare dashboard. Do not reset or recreate the existing production database.
 
-### Required Pages secrets
+### Required Worker secrets
 
-Set these only in Cloudflare Pages project settings:
+Set these in the `sri-hash-jewellers` Worker under **Settings → Variables and Secrets**, in the production environment:
 
 - `SESSION_SECRET`: long random secret used to sign owner sessions.
 - `ADMIN_SETUP_TOKEN`: one-time token for creating the first owner account.
@@ -75,18 +76,12 @@ Use a current Node.js LTS release.
    npx wrangler d1 migrations list sri-hash-jewellers
    npx wrangler d1 migrations apply sri-hash-jewellers --local
    ```
-4. Start Pages locally:
+4. Start the Worker locally:
    ```bash
-   npx wrangler pages dev site
+   npx wrangler dev --local
    ```
 
-Do not use `wrangler deploy` for this Pages project; that command targets Workers. After confirming the actual Pages project name, bindings and secrets, a Pages deployment can use:
-
-```bash
-npx wrangler pages deploy site --project-name=sri-hash-jewellers --branch=main
-```
-
-No production deployment is part of this code update.
+The Wrangler `[build]` command compiles the existing `functions/` handlers before local dev and deployment. The Workers Builds deploy command can therefore remain `npx wrangler deploy`; no separate dashboard build command is required for this repository configuration. Production deployment still requires the D1 binding and Worker secrets to be verified in the Cloudflare account.
 
 ## Database and testing
 
@@ -104,9 +99,9 @@ GitHub Actions runs three validation workflows:
 
 - **Validate website and database** checks JavaScript syntax, runs gold-calculation tests, exercises API route/security behavior with a D1 test double (including booking validation, rate limits, origin checks, owner authentication and catalogue creation), and applies SQL migrations to an isolated SQLite database.
 - **Responsive browser smoke tests** launches Chromium against a local static copy of the customer site and owner portal, supplies deterministic API fixtures, checks customer feature routing and browser history, saved-design/catalogue interactions, owner mobile More navigation, separate Gold calculator and Bill creation routes, and tests seven viewport widths (320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels). Screenshots are uploaded as a short-lived workflow artifact.
-- **Cloudflare Pages and local D1 integration smoke** applies all repository migrations to a disposable local D1 database, starts the real Pages Functions with Wrangler, and uses Chromium to navigate to the Booking and Feedback feature routes before submitting a customer appointment and private feedback, set up/sign in an owner, confirm the appointment, review feedback, create/edit a catalogue item and verify that the edited item is public.
+- **Cloudflare Workers and local D1 integration smoke** applies all repository migrations to a disposable local D1 database, lets Wrangler compile the existing Functions handlers, starts the Worker with local D1 and static assets, and uses Chromium to navigate to the Booking and Feedback feature routes before submitting a customer appointment and private feedback, set up/sign in an owner, confirm the appointment, review feedback, create/edit a catalogue item and verify that the edited item is public.
 
-The API regression tests execute the actual Pages Function handler with a D1 test double. The Pages integration workflow uses a real local D1 database and Pages Functions, but it does not connect to the deployed D1 database. It uses throwaway CI-only credentials and temporary test records. No production secrets, account credentials, live business records or remote D1 resources are used. The responsive workflow still uses fixture API responses. None of these workflows validates R2/Firebase services, payment flows, physical devices, landscape orientation, assistive technology or production deployment.
+The API regression tests execute the actual Pages Function handler with a D1 test double. The Worker integration workflow uses a real local D1 database and the compiled API router, but it does not connect to the deployed D1 database. It uses throwaway CI-only credentials and temporary test records. No production secrets, account credentials, live business records or remote D1 resources are used. The responsive workflow still uses fixture API responses. None of these workflows validates R2/Firebase services, payment flows, physical devices, landscape orientation, assistive technology or production deployment.
 
 ## Release boundaries
 
