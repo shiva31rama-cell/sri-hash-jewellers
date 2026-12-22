@@ -124,3 +124,7 @@ The API regression tests execute the actual Pages Function handler with a D1 tes
 - Private feedback and bill media require owner authorisation when storage is enabled.
 - Analytics are opt-in and use approximate browser-session identifiers, not verified people.
 - Do not collect payment card details, UPI PINs or government identity documents through this website.
+
+## Interview walkthrough
+
+For the customer and owner workflows, Cloudflare architecture, database model, security boundaries, Gold Desk and interview questions, see [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md).
