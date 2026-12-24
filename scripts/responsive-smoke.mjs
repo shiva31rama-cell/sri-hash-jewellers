@@ -272,6 +272,7 @@ async function testAdmin(browser) {
   assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Inventory", "POS & sales", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
+  assert.equal(await page.locator("#mobile-more-panel [data-page='inventory']").count(), 0, "Inventory must appear only once in the mobile navigation.");
   const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
   const adminNavBounds = await page.locator(".mobile-admin-nav").boundingBox();
   assert.ok(moreSheetBounds && adminNavBounds && moreSheetBounds.x >= 0 &&
