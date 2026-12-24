@@ -298,9 +298,9 @@ try {
   const repairDelivered = await owner.request.patch(businessApi("repairs/" + businessRepair.id), { data: { status: "delivered" } });
   assert.equal(repairDelivered.status(), 200, await repairDelivered.text());
 
-  const today = new Date().toISOString().slice(0,10);
+  const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
   const businessReport = await (await owner.request.get(businessApi("reports?from=" + today + "&to=" + today))).json();
-  assert.equal(businessReport.sales.total, 7000);
+  assert.equal(businessReport.sales.total, 19000);
   assert.equal(businessReport.purchases.total, 2000);
   assert.equal(businessReport.expenses.total, 250.5);
   assert.equal(businessReport.exchanges.total, 5356);
