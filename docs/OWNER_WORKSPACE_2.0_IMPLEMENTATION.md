@@ -83,7 +83,7 @@ New endpoints live under `/api/admin/business/*` and are dispatched only after t
 This branch is a staged foundation, not a claim that all 13 modules are production-complete.
 
 - Multi-user staff accounts, role-based permissions, manager/billing/stock/accountant/karigar login and two-factor authentication are not implemented; the new APIs currently use the existing owner session.
-- Full multi-line POS, sale returns, exchange of finished jewellery, credit notes, estimate/advance-receipt documents, printable statutory invoices, PDF generation and WhatsApp bill delivery remain to be built.
+- POS supports up to 20 sale lines with stock deduction and payment posting. Sale returns, exchange of finished jewellery, credit notes, estimate/advance-receipt documents, printable statutory invoices, PDF generation and WhatsApp bill delivery remain to be built.
 - The new inventory register is not yet linked to the existing public catalogue products or the existing detailed gold-bill line items. Those data sets are intentionally not auto-merged.
 - Supplier purchase returns, supplier ledger statements and complete purchase tax configuration remain outstanding.
 - Cash/UPI/bank/card balances are only movement summaries (opening balance + sales payments − supplier payments − posted expenses). Transfers, cash withdrawals, deposits, reconciliation and complete double-entry accounting are not yet implemented. These balances are not a statutory balance sheet.
