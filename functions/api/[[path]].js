@@ -39,7 +39,7 @@ const PROFILE_DEFAULTS = {
   brandOgImageMediaId: "",
   brandPrimaryColor: "#233b32",
   brandAccentColor: "#b79a62",
-  marketRatesPublic: true
+  marketRatesPublic: false
 };
 const PROFILE_FIELDS = Object.keys(PROFILE_DEFAULTS);
 
@@ -328,7 +328,7 @@ async function handleRequest({ request, env }) {
 
   if (path === "public/market-rates" && method === "GET") {
     const profile=await getProfile(env.DB);
-    if(!profile.marketRatesPublic) return json({rates:[],enabled:false,updatedAt:""},200,{"cache-control":"no-store"});
+    if(!profile.marketRatesPublic||env.METALS_DEV_COMMERCIAL_USE_ENABLED!=="true") return json({rates:[],enabled:false,updatedAt:""},200,{"cache-control":"no-store"});
     const data=await rows(env.DB.prepare("SELECT metal,spot_inr_per_gram,source,source_timestamp,fetched_at FROM metal_rates WHERE public_enabled=1 AND spot_inr_per_gram IS NOT NULL ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
     return json({enabled:true,rates:data.map(item=>({metal:item.metal,pricePerGram:Number(item.spot_inr_per_gram),currency:"INR",unit:"g",source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at})),updatedAt:data.reduce((latest,item)=>item.fetched_at>latest?item.fetched_at:latest,"")},200,{"cache-control":"no-store"});
   }
@@ -444,10 +444,11 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/market-rates" && method === "GET") {
       const data=await rows(env.DB.prepare("SELECT * FROM metal_rates ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
-      return json({rates:data.map(item=>({metal:item.metal,spotPrice:item.spot_inr_per_gram===null?null:Number(item.spot_inr_per_gram),businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"Metals.Dev",configured:Boolean(env.METALS_DEV_API_KEY)});
+      return json({rates:data.map(item=>({metal:item.metal,spotPrice:env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"&&item.spot_inr_per_gram!==null?Number(item.spot_inr_per_gram):null,businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"Metals.Dev",configured:Boolean(env.METALS_DEV_API_KEY&&env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"),commercialUseEnabled:env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"});
     }
     if (path === "admin/market-rates/refresh" && method === "POST") {
       if(!env.METALS_DEV_API_KEY) return fail("Add the METALS_DEV_API_KEY secret to enable live market-rate refresh.",503,"MARKET_PROVIDER_NOT_CONFIGURED");
+      if(env.METALS_DEV_COMMERCIAL_USE_ENABLED!=="true") return fail("Commercial use of Metals.Dev rates requires an active paid subscription. The Free plan does not qualify. Confirm the account plan and set METALS_DEV_COMMERCIAL_USE_ENABLED=true only after upgrading.",403,"MARKET_COMMERCIAL_USE_NOT_ENABLED");
       let response,payload;
       try {
         const endpoint=new URL("https://api.metals.dev/v1/latest");

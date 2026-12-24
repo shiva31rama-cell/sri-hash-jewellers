@@ -72,7 +72,7 @@ Interview answer:
 
 > “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls the provider, validates all expected metal values and writes the latest snapshot to D1. The customer page only reads the cached snapshot. This avoids exposing credentials and prevents every visitor from consuming API quota. The spot rate is a reference; the owner controls the final business rate.”
 
-Do not say the app streams second-by-second market prices. The current provider Free plan is documented as 100 requests/month with up to 60-second data delay, and this implementation refreshes manually to conserve quota. Provider Terms require an active subscription for commercial publication; verify the account's plan qualifies. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+Do not say the app streams second-by-second market prices. The provider documents a no-charge allowance for the first 100 requests/month and a maximum 60-second data delay. However, its Terms require an active subscription for commercial publication, and its FAQ says choosing the Free plan automatically cancels the subscription. Therefore this project blocks refresh and public display until an eligible active paid plan is confirmed and the owner sets the Worker secret METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 ## 6. Explain customer stories and privacy
 

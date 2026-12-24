@@ -6,3 +6,5 @@ LOGIN_RATE_SALT=another-random-value
 # Optional: Metals.Dev API key for owner-triggered precious-metal spot refresh.
 # Keep the real key in Cloudflare Worker secrets in production.
 METALS_DEV_API_KEY=replace-with-metals-dev-api-key
+# Set to true only after confirming an active paid plan that permits commercial use.
+METALS_DEV_COMMERCIAL_USE_ENABLED=false

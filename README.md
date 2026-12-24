@@ -109,7 +109,7 @@ The Worker requests `/v1/latest?currency=INR&unit=g` server-side. The provider d
 5. The customer website reads the cached D1 values; customers do not call the provider and cannot see the API key.
 6. The owner separately sets the shop's business rate and public visibility for each metal.
 
-**The free provider plan is not a continuously streaming subscription.** Refresh is manual/on-demand in this implementation to conserve the 100-request monthly allowance. It is not a guaranteed exchange/MCX/IBJA/retail jeweller quote. The provider Terms say commercial publication requires an active subscription; verify that the plan on the account qualifies before public business use. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+**The free provider plan is not a continuously streaming subscription.** Refresh is manual/on-demand in this implementation to conserve the 100-request monthly allowance. It is not a guaranteed exchange/MCX/IBJA/retail jeweller quote. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 ### Spot reference vs shop rate
 
@@ -339,6 +339,7 @@ Before deploying:
    npx wrangler secret put SESSION_SECRET
    npx wrangler secret put ADMIN_SETUP_TOKEN
    npx wrangler secret put METALS_DEV_API_KEY
+npx wrangler secret put METALS_DEV_COMMERCIAL_USE_ENABLED
    ```
 6. Use a strong one-time setup token to create the owner, then remove/rotate the setup secret.
 7. Deploy the Worker:

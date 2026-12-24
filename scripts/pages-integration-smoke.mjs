@@ -192,7 +192,7 @@ try {
   const marketAdminPayload = await marketAdmin.json();
   assert.equal(marketAdminPayload.provider, "Metals.Dev");
   const marketRefresh = await owner.request.post(BASE_URL + "/api/admin/market-rates/refresh", {data:{}});
-  assert.equal(marketRefresh.status(), 503, "Missing provider key must fail clearly without inventing rates.");
+  assert.equal(marketRefresh.status(), 403, "A configured API key must still be blocked until commercial subscription eligibility is confirmed.");
   const saveBusinessRate = await owner.request.put(BASE_URL + "/api/admin/market-rates", {
     data: {metal:"gold",businessRate:10000,businessRateBasis:"selected_purity",publicEnabled:true}
   });

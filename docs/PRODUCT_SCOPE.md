@@ -16,7 +16,7 @@ The owner can update business name, subtitle, tagline, description, primary/alte
 
 ### Precious-metal rates
 
-Metals.Dev spot API is used for gold, silver, platinum and palladium in INR per gram. The owner manually refreshes the provider cache to conserve the current Free plan's documented 100 requests/month. Public rates are only shown when enabled and a cached spot value exists. Owner business rates are separate from market spot references. Saved bills retain their original applied rate snapshot. Configure `METALS_DEV_API_KEY` as a Worker secret. The provider Terms say commercial publication requires an active subscription; verify that the account's plan qualifies before public business use. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+Metals.Dev spot API is used for gold, silver, platinum and palladium in INR per gram. The owner manually refreshes the provider cache to conserve the current Free plan's documented 100 requests/month. Public rates are only shown when enabled and a cached spot value exists. Owner business rates are separate from market spot references. Saved bills retain their original applied rate snapshot. Configure `METALS_DEV_API_KEY` and `METALS_DEV_COMMERCIAL_USE_ENABLED=true` as Worker secrets only after activating an eligible paid plan. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 ### Custom orders and customer stories
 

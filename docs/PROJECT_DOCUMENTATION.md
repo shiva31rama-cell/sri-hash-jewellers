@@ -155,7 +155,7 @@ Flow:
 6. Public endpoint returns cached data for owner-enabled metals.
 7. Owner sets a separate business rate and chooses public visibility.
 
-The provider's currently documented Free plan has 100 requests/month and up to 60-second data delay. Refresh is manual/on-demand in this implementation. Do not claim second-by-second streaming or exchange/MCX/IBJA authority pricing. The provider Terms say commercial publication requires an active subscription; verify that the account's plan qualifies before relying on public commercial display. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+The provider's currently documented Free plan has 100 requests/month and up to 60-second data delay. Refresh is manual/on-demand in this implementation. Do not claim second-by-second streaming or exchange/MCX/IBJA authority pricing. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 The API stores market spot and owner business rate separately. Gold Desk can fill the rate input from either value. The owner must choose the correct rate basis. A saved bill retains the applied rate snapshot and is not changed by future market updates.
 
