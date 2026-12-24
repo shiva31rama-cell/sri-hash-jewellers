@@ -381,6 +381,8 @@ try {
   await owner.locator(".side-nav [data-page='bills']").click();
   await owner.locator("#gold-payment-fields").waitFor({state:"visible"});
   await owner.locator("#gold-extra-fields-section").waitFor({state:"visible"});
+  assert.equal(await owner.locator("#gold-extra-fields [data-extra-field]").count(),1,
+    "Bill creation should show a ready-to-write owner custom detail row by default.");
   await owner.locator("#gold-add-extra-field").click();
   await owner.locator("[data-extra-label]").fill("Exchange weight");
   await owner.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
