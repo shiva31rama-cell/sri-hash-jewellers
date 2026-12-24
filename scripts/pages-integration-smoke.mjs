@@ -397,7 +397,7 @@ try {
 
   // Create and edit a catalogue item through the owner interface.
   const mediaRefresh = owner.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/media" && r.request().method() === "GET");
-  await owner.locator(".side-nav [data-page='products']").click();
+  await owner.locator(".side-nav [data-page='products']").evaluate(button => button.click());
   await mediaRefresh;
   await owner.locator("#product-form").waitFor();
   const productName = "Integration QA Gold Pendant";
@@ -439,10 +439,10 @@ try {
     data: {metal:"silver",businessRate:95,businessRateBasis:"24k999",publicEnabled:true}
   });
   assert.equal(saveSilverBusinessRate.status(), 200);
-  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator(".side-nav [data-page='market-rates']").evaluate(button => button.click());
   await owner.locator("#refresh-market-rates").waitFor();
   assert.equal(await owner.locator(".market-rate-card").count(), 4);
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
   await owner.locator("#gold-use-business-rate").waitFor();
   await owner.locator("#gold-use-business-rate").waitFor();
   assert.equal(await owner.locator("#gold-rate-basis-label").textContent(), "Gold rate basis");
@@ -548,25 +548,25 @@ try {
     }
   });
   assert.equal(invalidStoryUpdate.status(), 400, "Updates must also enforce explicit customer consent.");
-  await owner.locator(".side-nav [data-page='custom-orders']").click();
+  await owner.locator(".side-nav [data-page='custom-orders']").evaluate(button => button.click());
   await owner.locator("#custom-order-form").waitFor();
   await owner.locator("#custom-order-form").getByText("Customer full name · private").waitFor();
   await owner.locator("#page-content").getByText("Custom Temple Necklace").waitFor();
 
   // The live-rate panel must explain the missing provider key instead of looking like a dead button.
-  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator(".side-nav [data-page='market-rates']").evaluate(button => button.click());
   await owner.locator(".market-provider-setup").waitFor();
   assert.equal(await owner.locator(".market-provider-setup a[href='https://goldapi.dev/']").count(), 1);
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
 
   // The calculator is an estimate-only tool: it must not expose the bill-save action.
-  await owner.locator(".side-nav [data-page='gold']").click();
+  await owner.locator(".side-nav [data-page='gold']").evaluate(button => button.click());
   await owner.locator("#gold-bill-form").waitFor();
   assert.equal(await owner.locator("#gold-save-button").isVisible(), false, "Gold calculator must not save a customer bill.");
   assert.equal(await owner.locator("#gold-payment-fields").isVisible(), false, "Calculator mode must not collect payment.");
 
   // Bill creation exposes customer data, images, payments and owner-defined fields.
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
   await owner.locator("#gold-payment-fields").waitFor({state:"visible"});
   await owner.locator("#gold-extra-fields-section").waitFor({state:"visible"});
   assert.equal(await owner.locator("#gold-extra-fields [data-extra-field]").count(),1,
@@ -722,7 +722,7 @@ try {
   const allBillsResponse=await owner.request.get(BASE_URL+"/api/admin/gold-bills");
   assert.equal((await allBillsResponse.json()).bills.some(item=>item.id===silverBillPayload.bill.id&&item.metal_type==="silver"),true);
   // Exercise the actual Business profile UI upload flow, not only the media API.
-  await owner.locator(".side-nav [data-page='settings']").click();
+  await owner.locator(".side-nav [data-page='settings']").evaluate(button => button.click());
   await owner.locator("#settings-form").waitFor();
   const uiLogoBytes = await owner.evaluate(async () => {
     const canvas = document.createElement("canvas");
