@@ -277,6 +277,24 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true,id,purchaseNumber,total:money(total)},201);
   }
 
+  if(path.startsWith("admin/business/purchases/")&&path.endsWith("/payments")&&method==="POST"){
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000);
+    const amount=paise(input.amount,"Payment amount",false),methodName=text(input.method,20)||"cash";
+    if(!PAYMENT_METHODS.has(methodName))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
+    const purchase=await env.DB.prepare("SELECT id,supplier_id,purchase_number,total_paise,paid_paise,status FROM business_purchases WHERE id=?").bind(id).first();
+    if(!purchase)return fail("Purchase not found.",404,"NOT_FOUND");
+    if(purchase.status!=="received")return fail("Payments cannot be added to a void purchase.",409,"PURCHASE_VOID");
+    if(amount>Number(purchase.total_paise)-Number(purchase.paid_paise))return fail("Payment cannot exceed the outstanding supplier balance.",400,"OVERPAYMENT");
+    const now=nowIso(),paymentId=newId("spm");
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE business_purchases SET paid_paise=paid_paise+?,updated_at=? WHERE id=? AND status='received' AND ?<=total_paise-paid_paise").bind(amount,now,id,amount),
+      env.DB.prepare("INSERT INTO business_supplier_payments(id,purchase_id,supplier_id,method,amount_paise,reference,note,paid_at,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()>0").bind(paymentId,id,purchase.supplier_id,methodName,amount,text(input.reference,100),text(input.note,300),now,now),
+      audit(env,admin,"purchase.payment_recorded","purchase",id,{paymentId,amountPaise:amount,method:methodName})
+    ]);
+    if(!results?.[0]?.meta?.changes)return fail("Payment was not recorded. The outstanding balance may have changed; refresh and retry.",409,"OVERPAYMENT");
+    return json({ok:true,paymentId,balance:money(Number(purchase.total_paise)-Number(purchase.paid_paise)-amount)});
+  }
+
   if (path === "admin/business/sales" && method === "GET") {
     const data=await rows(env.DB.prepare("SELECT * FROM business_sales ORDER BY created_at DESC LIMIT 300"));
     return json({sales:data.map(amountFields)});
