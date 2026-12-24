@@ -865,3 +865,11 @@ td,th{border-color:#ece7dd}
 .business-overview-grid+ .business-metal-summary{margin-top:15px}
 @media(max-width:900px){.business-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.business-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.business-overview-grid article{padding:11px}.business-overview-grid article span{font-size:9px}.business-overview-grid article strong{font-size:17px}.metal-adjust-form{min-width:230px}}
+
+.business-history-dialog{width:min(980px,calc(100vw - 28px));max-width:980px;max-height:min(84vh,760px);padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 25px 80px rgba(25,20,14,.32)}
+.business-history-dialog::backdrop{background:rgba(22,18,13,.58);backdrop-filter:blur(3px)}
+.business-history-dialog .panel-head{position:sticky;top:0;z-index:1;background:var(--paper);padding-bottom:12px}
+.business-history-dialog .table-wrap{max-height:62vh;overflow:auto}
+.business-history-dialog table{min-width:680px}
+.business-history-dialog .subtle{margin:6px 0 0}
+@media(max-width:560px){.business-history-dialog{padding:12px}.business-history-dialog .panel-head{gap:10px}.business-history-dialog h2{font-size:20px}}
