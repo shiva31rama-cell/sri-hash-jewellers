@@ -857,6 +857,7 @@ async function renderPage() {
             if(field?.closest(".field")) field.closest(".field").hidden=true;
           });
           $("#gold-bill-workflow")?.setAttribute("hidden","");
+          $("#gold-photo-section")?.setAttribute("hidden","");
           $("#gold-bill-photos")?.closest(".field")?.setAttribute("hidden","");
           $("#gold-payment-fields")?.setAttribute("hidden","");
           $("#gold-extra-fields-section")?.setAttribute("hidden","");
