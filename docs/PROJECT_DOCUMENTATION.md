@@ -105,7 +105,7 @@ The profile stores:
 - Tagline and description.
 - Main/alternate phone and WhatsApp.
 - Email, address, hours and map URL.
-- Instagram, Facebook, YouTube, WhatsApp and Google review links.
+- Instagram, Facebook, YouTube and WhatsApp links.
 - Logo, dark-background logo, favicon and Open Graph image media IDs.
 - Primary and accent colours.
 - Verified registration and tax fields.
@@ -224,7 +224,7 @@ A customer bill is a persistent business record containing:
 - Initial payment entries.
 - Subsequent payment ledger entries.
 - Outstanding balance and payment status.
-- Owner-defined extra fields.
+- Up to twelve owner-defined custom label/multiline-value fields and a separate customer-facing note; private owner notes stay off the customer copy.
 
 The current app supports up to six bill photos, ten bill templates and twelve additional label/value fields.
 
@@ -420,7 +420,7 @@ The GitHub integration workflow creates disposable local D1 state and runs Playw
 - [ ] Set `SESSION_SECRET`.
 - [ ] Set a separate random `PASSWORD_PEPPER` (at least 32 characters); do not rotate it without forcing owner password resets.
 - [ ] Set one-time `ADMIN_SETUP_TOKEN`; remove after owner setup.
-- [ ] Set `GOLDAPI_DEV_API_KEY` if live market refresh is required.
+- [ ] Set `GOLDAPI_DEV_API_KEY` from a GoldAPI.dev account. Without this Worker secret, live market-rate refresh returns HTTP 503; owner-entered business rates still work.
 - [ ] Test Worker health endpoint.
 - [ ] Test owner login and profile update.
 - [ ] Test logo upload and public brand update.
