@@ -4,7 +4,7 @@ function readSavedDesigns() {
   try { const value=JSON.parse(localStorage.getItem("sri-hash-saved-designs")||"[]");return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==="string"))].slice(0,100):[]; }
   catch { return []; }
 }
-const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], marketRatesEnabled: false, customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], marketRatesEnabled: false, marketRatesUpdatedAt: "", customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
 let visitorKey = "";
 
 async function api(path, options = {}) {
@@ -267,7 +267,7 @@ function renderMarketRates(data) {
   if(!section)return;
   section.dataset.available=String(Boolean(data?.enabled));
   $("#market-rates-grid").innerHTML=rates.length?rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>${publicText("per gram · spot reference","గ్రాముకు · సూచిక ధర")}</small></article>`).join(""):'<div class="market-rate-empty"><strong>'+publicText("Live market references are temporarily unavailable.","ప్రత్యక్ష మార్కెట్ ధరలు తాత్కాలికంగా అందుబాటులో లేవు.")+'</strong><span>'+publicText("We do not display an unverified or outdated price. Contact the shop for a current quotation.","ధృవీకరించని లేదా పాత ధరలను చూపించము. ప్రస్తుత ధర కోసం దుకాణాన్ని సంప్రదించండి.")+'</span></div>';
-  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:publicText("Live data has not been refreshed successfully. No estimated price is shown.","ప్రత్యక్ష ధరలు విజయవంతంగా నవీకరించబడలేదు. అంచనా ధర చూపించబడదు.");
+  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> ${publicText("live spot data · Last fetched","ప్రత్యక్ష స్పాట్ డేటా · చివరిగా పొందిన సమయం")} ${escapeHtml(data.updatedAt||"time unavailable")}. ${publicText("These indicative prices are not an official benchmark or a guaranteed shop quotation.","ఈ సూచిక ధరలు అధికారిక బెంచ్‌మార్క్ లేదా దుకాణం హామీ ఇచ్చే ధరలు కావు.")}`:publicText("Live data has not been refreshed successfully. No estimated price is shown.","ప్రత్యక్ష ధరలు విజయవంతంగా నవీకరించబడలేదు. అంచనా ధర చూపించబడదు.");
 }
 function renderCustomerStories(data) {
   const section=$("#customer-stories");
@@ -494,7 +494,7 @@ function applyPublicLanguage(language) {
   renderLocations();
   renderGallery();
   renderCustomerStories({stories:state.customerStories,stats:{}});
-  renderMarketRates({enabled:state.marketRatesEnabled,rates:state.marketRates});
+  renderMarketRates({enabled:state.marketRatesEnabled,rates:state.marketRates,updatedAt:state.marketRatesUpdatedAt});
 }
 
 function setupNavigation() {
@@ -561,6 +561,7 @@ async function init() {
   state.gallery=gallery.gallery||[];
   state.marketRates=marketRates.rates||[];
   state.marketRatesEnabled=Boolean(marketRates.enabled);
+  state.marketRatesUpdatedAt=marketRates.updatedAt||"";
   state.customerStories=customerStories.stories||[];
   renderCategories();
   renderProducts();
