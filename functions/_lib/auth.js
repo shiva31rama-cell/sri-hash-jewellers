@@ -27,19 +27,41 @@ async function hmac(value, secret) {
   return b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))));
 }
 
-export async function hashPassword(password, saltValue) {
+// Cloudflare Workers production currently rejects PBKDF2 above 100,000 iterations.
+// Keep this cap explicit: local workerd tests may not enforce the production limit.
+const PASSWORD_ITERATIONS = 100_000;
+
+export async function hashPassword(password, saltValue, pepper) {
+  if (typeof pepper !== "string" || pepper.length < 32) {
+    throw new Error("PASSWORD_PEPPER is not configured or is too short.");
+  }
   const salt = saltValue ? unb64(saltValue) : crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+
+  // Pre-hash with a separately stored Worker secret so a D1-only leak is insufficient
+  // to validate guesses against these password hashes.
+  const pepperKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(pepper),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const pepperedPassword = await crypto.subtle.sign(
+    "HMAC",
+    pepperKey,
+    new TextEncoder().encode(password)
+  );
+  const key = await crypto.subtle.importKey("raw", pepperedPassword, "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" },
     key,
     256
   );
   return { salt: b64(salt), hash: b64(new Uint8Array(bits)) };
 }
 
-export async function verifyPassword(password, salt, expectedHash) {
-  const derived = await hashPassword(password, salt);
+export async function verifyPassword(password, salt, expectedHash, pepper) {
+  const derived = await hashPassword(password, salt, pepper);
   return safeEqual(derived.hash, expectedHash);
 }
 
