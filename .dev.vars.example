@@ -1,6 +1,7 @@
 # Copy this file to .dev.vars for local testing.
 # Never commit a real .dev.vars file or real secret values.
 SESSION_SECRET=replace-with-a-long-random-secret
+PASSWORD_PEPPER=replace-with-a-separate-random-password-pepper-at-least-32-characters
 ADMIN_SETUP_TOKEN=replace-with-a-separate-one-time-setup-token
 LOGIN_RATE_SALT=another-random-value
 # Optional: GoldAPI.dev key for owner-triggered live precious-metal spot refresh.
