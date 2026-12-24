@@ -48,16 +48,16 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [] };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
-  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],
+  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
-const MOBILE_MORE=["products","customers","suppliers","purchases","expenses","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
+const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -131,7 +131,7 @@ function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
-    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","purchases","pos","expenses"]],
+    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","metal-stock","purchases","pos","expenses","karigars","jobs","repairs"]],
     ["BILLING",["market-rates","gold","bills"]],
     ["BUSINESS & INSIGHTS",["media","analytics","settings"]]
   ];
@@ -1103,6 +1103,88 @@ function bindExpenses(){
  root.querySelectorAll("[data-biz-void-expense]").forEach(b=>b.addEventListener("click",async()=>{const reason=prompt("Reason for voiding this expense:");if(reason===null||!reason.trim())return;b.disabled=true;try{await api("admin/business/expenses/"+encodeURIComponent(b.dataset.bizVoidExpense)+"/void",{method:"POST",body:JSON.stringify({reason:reason.trim()})});await loadBusinessLists();navigate("expenses");notify("Expense voided; history retained.");}catch(err){notify(err.message);b.disabled=false;}}));
 }
 
+
+function renderMetalStock(){
+ return pageHeader("BUSINESS OPERATIONS / METAL LEDGER","Fine-metal stock","Track shop-owned fine gold, silver, platinum and palladium by purity. Karigar issues and returns update these balances with a movement record.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Create a metal stock account</h2></div><div class="panel-body"><form id="biz-metal-form" class="form-grid">'+
+ '<label class="field"><span>Metal</span><select name="metalType"><option value="gold">Gold</option><option value="silver">Silver</option><option value="platinum">Platinum</option><option value="palladium">Palladium</option></select></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="1" max="1000" value="999" required></label>'+
+ '<label class="field"><span>Account label</span><input name="label" maxlength="100" placeholder="22K raw metal / workshop stock"></label>'+
+ '<label class="field"><span>Opening balance (g)</span><input name="openingWeight" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field span-two"><span>Opening note</span><input name="note" maxlength="300"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save metal account</button><span id="biz-metal-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Metal stock balances</h2><small>'+state.metalAccounts.length+' accounts</small></div><div class="table-wrap"><table><thead><tr><th>Metal / purity</th><th>Label</th><th>Balance</th><th>Controlled adjustment</th></tr></thead><tbody>'+
+ (state.metalAccounts.length?state.metalAccounts.map(x=>'<tr><td><strong>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</strong></td><td>'+esc(x.label||"—")+'</td><td><strong>'+Number(x.onHandGrams||0).toFixed(3)+' g</strong></td><td><form class="metal-adjust-form" data-metal-adjust="'+esc(x.id)+'"><select name="direction"><option value="in">Add</option><option value="out">Remove</option></select><input name="weight" type="number" min="0.001" step="0.001" required placeholder="grams"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Post</button></form></td></tr>').join(""):'<tr><td colspan="4"><div class="blank-state">No metal stock accounts. Create one above before assigning metal to a karigar.</div></td></tr>')+
+ '</tbody></table></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Recent metal movements</h2><small>Latest 300</small></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Account</th><th>Movement</th><th>Weight</th><th>Note</th></tr></thead><tbody>'+
+ (state.metalMovements.length?state.metalMovements.map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</td><td>'+esc(nice(x.movement_type))+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td><td>'+esc(x.note||"")+'</td></tr>').join(""):'<tr><td colspan="5">No metal movements recorded yet.</td></tr>')+'</tbody></table></div></section>';
+}
+function bindMetalStock(){
+ const f=$("#biz-metal-form"),st=$("#biz-metal-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/metal-stock",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadMetalData();navigate("metal-stock");notify("Metal stock account created.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-metal-adjust]").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/metal-stock/"+encodeURIComponent(f.dataset.metalAdjust)+"/adjust",{method:"POST",body:JSON.stringify(v)});await loadMetalData();navigate("metal-stock");notify("Metal adjustment recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+async function loadMetalData(){
+ const [accounts,movements]=await Promise.all([api("admin/business/metal-stock"),api("admin/business/metal-stock/movements")]);
+ state.metalAccounts=accounts.accounts||[];state.metalMovements=movements.movements||[];
+}
+function renderKarigars(){
+ return pageHeader("BUSINESS OPERATIONS / CRAFTSMANSHIP","Karigar directory","Register workshop partners and assign metal-controlled jobs from the fine-metal stock ledger.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register a karigar</h2></div><div class="panel-body"><form id="biz-karigar-form" class="form-grid">'+
+ '<label class="field"><span>Name *</span><input name="name" required maxlength="140"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field span-two"><span>Skill / specialization</span><input name="skill" maxlength="140" placeholder="Goldsmith, stone setting, polishing…"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save karigar</button><span id="biz-karigar-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Karigar register</h2><small>'+state.karigars.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Mobile</th><th>Skill</th><th>Status</th></tr></thead><tbody>'+
+ (state.karigars.length?state.karigars.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.skill||"—")+'</td><td>'+businessStatus(x.status)+'</td></tr>').join(""):'<tr><td colspan="4">No karigars registered yet.</td></tr>')+'</tbody></table></div></section>';
+}
+function bindKarigars(){
+ const f=$("#biz-karigar-form"),st=$("#biz-karigar-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/karigars",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadKarigarData();navigate("karigars");notify("Karigar saved.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+}
+async function loadKarigarData(){
+ const [k,j]=await Promise.all([api("admin/business/karigars"),api("admin/business/karigar-jobs")]);
+ state.karigars=k.karigars||[];state.karigarJobs=j.jobs||[];
+}
+function renderJobs(){
+ return pageHeader("BUSINESS OPERATIONS / WORKSHOP","Karigar jobs","Issue fine metal from an account, record returned weight and reconcile the balance as returned metal plus wastage.")+
+ '<div class="notice warning">Metal issued is deducted from the selected fine-metal account. Only metal physically returned is added back. A job can be completed only when returned weight plus wastage exactly equals issued weight.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Assign a workshop job</h2></div><div class="panel-body"><form id="biz-job-form" class="form-grid">'+
+ '<label class="field"><span>Karigar *</span><select name="karigarId" required><option value="">Select karigar</option>'+state.karigars.filter(x=>x.status==="active").map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Metal account *</span><select name="metalAccountId" required><option value="">Select fine-metal balance</option>'+state.metalAccounts.map(x=>'<option value="'+esc(x.id)+'">'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt · '+Number(x.onHandGrams).toFixed(3)+' g</option>').join("")+'</select></label>'+
+ '<label class="field span-two"><span>Job description *</span><input name="description" required maxlength="500" placeholder="Design / manufacturing work"></label>'+
+ '<label class="field"><span>Metal to issue (g) *</span><input name="metalIssuedWeight" type="number" min="0.001" step="0.001" required></label>'+
+ '<label class="field"><span>Making charge (₹)</span><input name="makingCharge" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Due date</span><input name="dueDate" type="date"></label><label class="field"><span>Notes</span><input name="notes" maxlength="800"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(state.karigars.length&&state.metalAccounts.length?"":"disabled")+'>Assign job & issue metal</button><span id="biz-job-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Workshop job register</h2><small>'+state.karigarJobs.length+' jobs</small></div><div class="table-wrap"><table><thead><tr><th>Job</th><th>Karigar</th><th>Metal account</th><th>Issued</th><th>Returned</th><th>Wastage</th><th>Status / action</th></tr></thead><tbody>'+
+ (state.karigarJobs.length?state.karigarJobs.map(x=>'<tr><td><strong>'+esc(x.job_number)+'</strong><div class="table-sub">'+esc(x.description)+'</div></td><td>'+esc(x.karigar_name)+'</td><td>'+esc(nice(x.metal_type||""))+' · '+(x.purity_ppt||0)+' ppt</td><td>'+Number(x.metalIssuedGrams||0).toFixed(3)+' g</td><td>'+Number(x.metalReturnedGrams||0).toFixed(3)+' g</td><td>'+Number(x.wastageGrams||0).toFixed(3)+' g</td><td>'+businessStatus(x.status)+(x.status!=="completed"&&x.status!=="cancelled"?'<button type="button" class="action-btn" data-job-return="'+esc(x.id)+'">Record return</button>':"")+'</td></tr>').join(""):'<tr><td colspan="7">No workshop jobs recorded yet.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindJobs(){
+ const f=$("#biz-job-form"),st=$("#biz-job-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{const r=await api("admin/business/karigar-jobs",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadKarigarData();await loadMetalData();navigate("jobs");notify("Job "+r.jobNumber+" assigned and metal issued.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-job-return]").forEach(b=>b.addEventListener("click",async()=>{const returned=prompt("Metal physically returned (grams):");if(returned===null)return;const wastage=prompt("Total wastage (grams) to date:","0");if(wastage===null)return;const status=prompt("Status: in_progress, returned or completed","returned");if(status===null)return;b.disabled=true;
+ try{await api("admin/business/karigar-jobs/"+encodeURIComponent(b.dataset.jobReturn)+"/return",{method:"POST",body:JSON.stringify({returnedWeight:returned,wastageWeight:wastage,status:status.trim()})});await loadKarigarData();await loadMetalData();navigate("jobs");notify("Metal return recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+function renderRepairs(){
+ return pageHeader("BUSINESS OPERATIONS / SERVICE","Repair management","Register customer-owned jewellery received for service and track progress through delivery confirmation.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register a repair</h2></div><div class="panel-body"><form id="biz-repair-form" class="form-grid">'+
+ '<label class="field"><span>Link customer record</span><select name="customerId"><option value="">Enter customer details below</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.phone||"")+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Customer name *</span><input name="customerName" maxlength="120"></label><label class="field"><span>Customer mobile *</span><input name="customerPhone" type="tel" maxlength="24"></label>'+
+ '<label class="field span-two"><span>Jewellery / repair description *</span><textarea name="itemDescription" required maxlength="500" rows="2"></textarea></label>'+
+ '<label class="field"><span>Received weight (g)</span><input name="receivedWeight" type="number" min="0" step="0.001" value="0"></label><label class="field"><span>Repair charge (₹)</span><input name="repairCharge" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Expected delivery</span><input name="expectedDeliveryDate" type="date"></label><label class="field"><span>Private notes</span><input name="notes" maxlength="800"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Register repair</button><span id="biz-repair-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Repair register</h2><small>'+state.repairs.length+' jobs</small></div><div class="table-wrap"><table><thead><tr><th>Repair</th><th>Customer</th><th>Item</th><th>Received</th><th>Charge</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody>'+
+ (state.repairs.length?state.repairs.map(x=>'<tr><td><strong>'+esc(x.repair_number)+'</strong></td><td>'+esc(x.customer_name_snapshot)+'<div class="table-sub">'+esc(x.customer_phone_snapshot)+'</div></td><td>'+esc(x.item_description)+'</td><td>'+Number(x.receivedWeightGrams||0).toFixed(3)+' g</td><td>'+businessMoney(x.repairCharge)+'</td><td>'+businessDate(x.expected_delivery_date)+'</td><td>'+businessStatus(x.status)+'</td><td>'+(x.status!=="delivered"&&x.status!=="cancelled"?'<select data-repair-status="'+esc(x.id)+'"><option value="">Change…</option>'+["received","in_progress","ready","delivered","cancelled"].map(v=>'<option value="'+v+'">'+nice(v)+'</option>').join("")+'</select>':"")+'</td></tr>').join(""):'<tr><td colspan="8">No repair records yet.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindRepairs(){
+ const f=$("#biz-repair-form"),st=$("#biz-repair-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/repairs",{method:"POST",body:JSON.stringify(v)});const d=await api("admin/business/repairs");state.repairs=d.repairs||[];navigate("repairs");notify("Repair registered.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-repair-status]").forEach(sel=>sel.addEventListener("change",async()=>{if(!sel.value)return;const id=sel.dataset.repairStatus,before=sel.value;sel.disabled=true;try{await api("admin/business/repairs/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status:before})});const d=await api("admin/business/repairs");state.repairs=d.repairs||[];navigate("repairs");notify("Repair status updated.");}catch(err){notify(err.message);sel.disabled=false;sel.value="";}}));
+}
+
 async function renderPage() {
   const title=NAV.find(item=>item[0]===state.page)?.[1]||"Overview";
   $("#current-page-title").textContent=title;
@@ -1134,6 +1216,10 @@ async function renderPage() {
     if(state.page==="purchases") { const [s,p]=await Promise.all([api("admin/business/suppliers"),api("admin/business/purchases")]);state.suppliers=s.suppliers||[];state.purchases=p.purchases||[];content.innerHTML=renderPurchases();bindPurchases(); }
     if(state.page==="pos") { const [c,i,v]=await Promise.all([api("admin/business/customers"),api("admin/business/inventory"),api("admin/business/sales")]);state.customers=c.customers||[];state.inventory=i.items||[];state.sales=v.sales||[];content.innerHTML=renderPos();bindPos(); }
     if(state.page==="expenses") { const d=await api("admin/business/expenses");state.expenses=d.expenses||[];content.innerHTML=renderExpenses();bindExpenses(); }
+    if(state.page==="metal-stock") { await loadMetalData();content.innerHTML=renderMetalStock();bindMetalStock(); }
+    if(state.page==="karigars") { const d=await api("admin/business/karigars");state.karigars=d.karigars||[];content.innerHTML=renderKarigars();bindKarigars(); }
+    if(state.page==="jobs") { await Promise.all([loadKarigarData(),loadMetalData()]);content.innerHTML=renderJobs();bindJobs(); }
+    if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
