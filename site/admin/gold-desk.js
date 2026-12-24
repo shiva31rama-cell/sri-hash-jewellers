@@ -235,7 +235,7 @@
       const photos=[...($("#gold-bill-photos")?.files||[])];
       if(photos.length>6) throw new Error("A bill can contain up to six photos.");
       if(photos.length){
-        const upload=new FormData();photos.forEach(photo=>upload.append("files",photo));
+        const upload=window.SriHashPrepareMediaUpload?await window.SriHashPrepareMediaUpload(photos):(()=>{const data=new FormData();photos.forEach(photo=>data.append("files",photo));return data;})();
         const result=await api("admin/gold-bill-photo",{method:"POST",body:upload});
         values.imageMediaIds=(result.media||[]).map(item=>item.mediaId);
         values.imageMediaId=values.imageMediaIds[0]||"";

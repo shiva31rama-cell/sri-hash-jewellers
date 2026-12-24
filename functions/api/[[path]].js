@@ -180,30 +180,63 @@ async function parseUpload(request, maxBytes = 18 * 1024 * 1024) {
   if (declared > maxBytes) throw new Error("The upload is too large.");
   const form = await request.formData();
   const files = form.getAll("files").filter(item => item && typeof item === "object" && "arrayBuffer" in item && item.size > 0);
+  const thumbnails = form.getAll("thumbnails").filter(item => item && typeof item === "object" && "arrayBuffer" in item && item.size > 0);
+  const thumbnailIndexes = form.getAll("thumbnailIndexes").map(value => Number(value));
   const total = files.reduce((sum, file) => sum + file.size, 0);
-  if (total > maxBytes) throw new Error("The upload is too large.");
-  return { form, files };
+  const thumbnailTotal = thumbnails.reduce((sum, file) => sum + file.size, 0);
+  if (total + thumbnailTotal > maxBytes) throw new Error("The upload is too large.");
+  if (thumbnails.length !== thumbnailIndexes.length) throw new Error("The thumbnail upload is incomplete.");
+  const thumbnailByIndex = new Map();
+  thumbnailIndexes.forEach((index, position) => {
+    if (!Number.isInteger(index) || index < 0 || index >= files.length || thumbnailByIndex.has(index)) {
+      throw new Error("The thumbnail upload contains an invalid file index.");
+    }
+    thumbnailByIndex.set(index, thumbnails[position]);
+  });
+  return { form, files, thumbnailByIndex };
 }
 function safeFileName(name) {
   const base = text(name, 100).normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-");
   return base || "upload";
 }
-async function storeMedia(env, file, visibility = "public") {
+async function storeMedia(env, file, visibility = "public", thumbnailFile = null) {
   if (!env.MEDIA) throw new Error("Image storage is not connected yet. Configure the R2 bucket first.");
   const allowed = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "video/mp4", "video/webm"]);
   if (!allowed.has(file.type)) throw new Error("Use JPG, PNG, WEBP, AVIF, GIF, MP4 or WEBM files.");
   const max = file.type.startsWith("video/") ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
   if (file.size > max) throw new Error(`Each ${file.type.startsWith("video/") ? "video" : "image"} must be under ${file.type.startsWith("video/") ? "15 MB" : "8 MB"}.`);
+  if (thumbnailFile) {
+    if (!file.type.startsWith("image/") || thumbnailFile.type !== "image/webp" || thumbnailFile.size > 512 * 1024) {
+      throw new Error("A thumbnail must be a WebP image smaller than 512 KB.");
+    }
+    const signature = new Uint8Array(await thumbnailFile.slice(0, 12).arrayBuffer());
+    if (signature.length < 12 || String.fromCharCode(...signature.slice(0,4)) !== "RIFF" || String.fromCharCode(...signature.slice(8,12)) !== "WEBP") {
+      throw new Error("The thumbnail is not a valid WebP file.");
+    }
+  }
   const id = newId("med");
-  const key = `${visibility}/${new Date().toISOString().slice(0, 10)}/${id}-${safeFileName(file.name)}`;
+  const datePath = new Date().toISOString().slice(0, 10);
+  const key = `${visibility}/${datePath}/${id}-${safeFileName(file.name)}`;
+  const thumbnailKey = thumbnailFile ? `${visibility}/${datePath}/${id}-thumbnail.webp` : "";
   await env.MEDIA.put(key, file.stream(), {
     httpMetadata: { contentType: file.type, cacheControl: "public, max-age=86400" },
     customMetadata: { mediaId: id, originalName: safeFileName(file.name) }
   });
-  await env.DB.prepare(
-    "INSERT INTO media(id, object_key, file_name, content_type, size_bytes, visibility, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)"
-  ).bind(id, key, safeFileName(file.name), file.type, file.size, visibility, nowIso()).run();
-  return { id, fileName: safeFileName(file.name), contentType: file.type, sizeBytes: file.size, visibility, url: `/api/media/${id}` };
+  try {
+    if (thumbnailFile) {
+      await env.MEDIA.put(thumbnailKey, thumbnailFile.stream(), {
+        httpMetadata: { contentType: "image/webp", cacheControl: "public, max-age=86400" },
+        customMetadata: { mediaId: id, derivative: "thumbnail" }
+      });
+    }
+    await env.DB.prepare(
+      "INSERT INTO media(id, object_key, file_name, content_type, size_bytes, visibility, created_at, thumbnail_object_key, thumbnail_size_bytes) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, key, safeFileName(file.name), file.type, file.size, visibility, nowIso(), thumbnailKey, thumbnailFile?.size || 0).run();
+  } catch (error) {
+    await Promise.allSettled([env.MEDIA.delete(key), ...(thumbnailKey ? [env.MEDIA.delete(thumbnailKey)] : [])]);
+    throw error;
+  }
+  return { id, fileName: safeFileName(file.name), contentType: file.type, sizeBytes: file.size, thumbnailSizeBytes: thumbnailFile?.size || 0, visibility, url: `/api/media/${id}`, thumbnailUrl: thumbnailKey ? `/api/media/${id}/thumbnail` : "" };
 }
 async function mediaReferenceCount(env, mediaId) {
   const usage = await env.DB.prepare(
@@ -231,20 +264,21 @@ async function restoreMedia(env, mediaId) {
   return true;
 }
 async function permanentlyDeleteMedia(env, mediaId) {
-  const media = await env.DB.prepare("SELECT id,object_key,deleted_at FROM media WHERE id=?").bind(mediaId).first();
+  const media = await env.DB.prepare("SELECT id,object_key,thumbnail_object_key,deleted_at FROM media WHERE id=?").bind(mediaId).first();
   if (!media) return false;
   if (!media.deleted_at) throw new Error("Move this media item to Trash before permanently deleting it.");
   if (await mediaReferenceCount(env,mediaId)>0) {
     throw new Error("This trashed file has active references and cannot be permanently deleted.");
   }
   if (!env.MEDIA) throw new Error("R2 storage is not configured.");
+  if (media.thumbnail_object_key) await env.MEDIA.delete(media.thumbnail_object_key);
   await env.MEDIA.delete(media.object_key);
   await env.DB.prepare("DELETE FROM media WHERE id=? AND deleted_at IS NOT NULL").bind(mediaId).run();
   return true;
 }
 async function listMediaTrash(env) {
   return await rows(env.DB.prepare(
-    "SELECT id,file_name,content_type,size_bytes,visibility,created_at,deleted_at FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500"
+    "SELECT id,file_name,content_type,size_bytes,thumbnail_size_bytes,thumbnail_object_key,visibility,created_at,deleted_at FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500"
   ));
 }
 async function getBillWithPayments(env, record) {
@@ -279,7 +313,8 @@ async function handleRequest({ request, env }) {
   if (!isSameOrigin(request)) return fail("Cross-origin requests are not accepted.", 403, "ORIGIN_REJECTED");
 
   if (path.startsWith("media/") && method === "GET") {
-    const id = decodeURIComponent(path.slice(6));
+    const isThumbnail = path.endsWith("/thumbnail");
+    const id = decodeURIComponent(path.slice(6, isThumbnail ? -"/thumbnail".length : undefined));
     const media = await env.DB.prepare("SELECT * FROM media WHERE id=? AND deleted_at IS NULL").bind(id).first();
     if (!media) return fail("File not found.", 404, "NOT_FOUND");
     if (!env.MEDIA) return fail("File storage is not configured yet.", 503, "MEDIA_NOT_CONFIGURED");
@@ -287,9 +322,11 @@ async function handleRequest({ request, env }) {
       const auth = await getAdmin(request, env);
       if (auth.response) return auth.response;
     }
-    const object = await env.MEDIA?.get(media.object_key);
+    if (isThumbnail && !media.content_type.startsWith("image/")) return fail("A thumbnail is not available for this file type.", 404, "NOT_FOUND");
+    const objectKey = isThumbnail && media.thumbnail_object_key ? media.thumbnail_object_key : media.object_key;
+    const object = await env.MEDIA?.get(objectKey);
     if (!object) return fail("File is missing from storage.", 404, "NOT_FOUND");
-    return makePublicImageResponse(object, media.content_type, media.visibility !== "public");
+    return makePublicImageResponse(object, isThumbnail && media.thumbnail_object_key ? "image/webp" : media.content_type, media.visibility !== "public");
   }
 
   if (path === "health" && method === "GET") {
@@ -768,9 +805,10 @@ async function handleRequest({ request, env }) {
     }
     if (path.startsWith("admin/feedback/") && method === "DELETE") {
       const id = decodeURIComponent(path.split("/")[2] || "");
-      const mediaRows = await rows(env.DB.prepare("SELECT m.id,m.object_key FROM media m JOIN feedback_media fm ON fm.media_id=m.id WHERE fm.feedback_id=?").bind(id));
+      const mediaRows = await rows(env.DB.prepare("SELECT m.id,m.object_key,m.thumbnail_object_key FROM media m JOIN feedback_media fm ON fm.media_id=m.id WHERE fm.feedback_id=?").bind(id));
       if (mediaRows.length && !env.MEDIA) return fail("File storage is not configured yet; private feedback attachments cannot be removed safely.", 503, "MEDIA_NOT_CONFIGURED");
       for (const media of mediaRows) {
+        if (media.thumbnail_object_key) await env.MEDIA?.delete(media.thumbnail_object_key);
         await env.MEDIA?.delete(media.object_key);
         await env.DB.prepare("DELETE FROM media WHERE id=?").bind(media.id).run();
       }
@@ -787,9 +825,28 @@ async function handleRequest({ request, env }) {
       if(!object)return fail("The original R2 object is missing.",404,"NOT_FOUND");
       return makePublicImageResponse(object,media.content_type,true);
     }
+    if (path === "admin/media/usage" && method === "GET") {
+      const usage = await env.DB.prepare(
+        "SELECT COUNT(*) AS media_count, COALESCE(SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END),0) AS active_count, COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END),0) AS trash_count, COALESCE(SUM(size_bytes+thumbnail_size_bytes),0) AS tracked_bytes, COALESCE(SUM(CASE WHEN deleted_at IS NULL THEN size_bytes+thumbnail_size_bytes ELSE 0 END),0) AS active_bytes, COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN size_bytes+thumbnail_size_bytes ELSE 0 END),0) AS trash_bytes, COALESCE(SUM(CASE WHEN thumbnail_object_key<>'' THEN 1 ELSE 0 END),0) AS thumbnail_count FROM media"
+      ).first();
+      const referenceBytes = 10 * 1024 * 1024 * 1024;
+      const configuredWarningBytes = Number(env.MEDIA_USAGE_WARNING_BYTES);
+      const warningBytes = Number.isFinite(configuredWarningBytes) && configuredWarningBytes > 0 ? configuredWarningBytes : Math.round(referenceBytes * 0.7);
+      const defaultCriticalBytes = Math.max(Math.round(referenceBytes * 0.9), warningBytes + 1);
+      const configuredCriticalBytes = Number(env.MEDIA_USAGE_CRITICAL_BYTES);
+      const criticalBytes = Number.isFinite(configuredCriticalBytes) && configuredCriticalBytes > warningBytes ? configuredCriticalBytes : defaultCriticalBytes;
+      const trackedBytes = Number(usage?.tracked_bytes || 0);
+      const status = trackedBytes >= criticalBytes ? "critical" : trackedBytes >= warningBytes ? "warning" : "ok";
+      return json({
+        mediaCount:Number(usage?.media_count||0),activeCount:Number(usage?.active_count||0),trashCount:Number(usage?.trash_count||0),
+        thumbnailCount:Number(usage?.thumbnail_count||0),trackedBytes,activeBytes:Number(usage?.active_bytes||0),trashBytes:Number(usage?.trash_bytes||0),
+        referenceBytes,warningBytes,criticalBytes,status,
+        note:"This is the app-managed media footprint from D1 metadata, not a live account-wide R2 billing meter. It excludes objects uploaded outside this application."
+      });
+    }
     if (path === "admin/media" && method === "GET") {
-      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,visibility,created_at FROM media WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 200"));
-      return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}` })) });
+      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,thumbnail_size_bytes,thumbnail_object_key,visibility,created_at FROM media WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 200"));
+      return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}`, thumbnailUrl:item.thumbnail_object_key?`/api/media/${item.id}/thumbnail`:"" })) });
     }
     if (path === "admin/media/trash" && method === "GET") {
       const data = await listMediaTrash(env);
@@ -855,11 +912,11 @@ async function handleRequest({ request, env }) {
     }
     if (path === "admin/media" && method === "POST") {
       if (!env.MEDIA) return fail("Media uploads are unavailable until the Cloudflare R2 MEDIA binding is configured.", 503, "MEDIA_NOT_CONFIGURED");
-      const { files } = await parseUpload(request);
-      if (!files.length) return jsonBodyError("Choose at least one file to upload.");
-      if (files.length > 8) return jsonBodyError("Upload up to eight files at a time.");
+      const parsed = await parseUpload(request, 24 * 1024 * 1024);
+      if (!parsed.files.length) return jsonBodyError("Choose at least one file to upload.");
+      if (parsed.files.length > 8) return jsonBodyError("Upload up to eight files at a time.");
       const stored = [];
-      for (const file of files) stored.push(await storeMedia(env,file,"public"));
+      for (let index=0;index<parsed.files.length;index++) stored.push(await storeMedia(env,parsed.files[index],"public",parsed.thumbnailByIndex.get(index)||null));
       return json({ ok: true, media: stored },201);
     }
     if (path.startsWith("admin/media/") && method === "DELETE") {
@@ -980,15 +1037,16 @@ async function handleRequest({ request, env }) {
     }
     if (path === "admin/gold-bill-photo" && method === "POST") {
       if (!env.MEDIA) return fail("Bill-photo uploads are unavailable until the Cloudflare R2 MEDIA binding is configured.", 503, "MEDIA_NOT_CONFIGURED");
-      const parsed = await parseUpload(request, 48 * 1024 * 1024);
+      const parsed = await parseUpload(request, 52 * 1024 * 1024);
       if (!parsed.files.length) return jsonBodyError("Choose at least one jewellery photo.");
       if (parsed.files.length > 6) return jsonBodyError("A bill can contain up to six item photos.");
       const stored = [];
-      for (const file of parsed.files) {
+      for (let index=0;index<parsed.files.length;index++) {
+        const file=parsed.files[index];
         if (!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)) return jsonBodyError("Gold bill photos must be JPG, PNG, WEBP or AVIF images.");
-        stored.push(await storeMedia(env, file, "private"));
+        stored.push(await storeMedia(env, file, "private", parsed.thumbnailByIndex.get(index)||null));
       }
-      return json({ok:true, media:stored.map(media=>({mediaId:media.id,fileName:media.fileName,url:media.url}))}, 201);
+      return json({ok:true, media:stored.map(media=>({mediaId:media.id,fileName:media.fileName,url:media.url,thumbnailUrl:media.thumbnailUrl}))}, 201);
     }
 
     if (path === "admin/gold-bills" && method === "GET") {

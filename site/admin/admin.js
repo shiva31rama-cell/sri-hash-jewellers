@@ -1,6 +1,54 @@
+async function prepareMediaUpload(files) {
+  const data = new FormData();
+  for (let index = 0; index < files.length; index++) {
+    const source = files[index];
+    let uploadFile = source;
+    let thumbnail = null;
+    if (["image/jpeg","image/png","image/avif"].includes(source.type) && typeof createImageBitmap === "function") {
+      let bitmap = null;
+      try {
+        bitmap = await createImageBitmap(source);
+        const maxDimension = 2560;
+        const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const optimizedCanvas = document.createElement("canvas");
+        optimizedCanvas.width = width;
+        optimizedCanvas.height = height;
+        optimizedCanvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+        const optimizedBlob = await new Promise(resolve => optimizedCanvas.toBlob(resolve, "image/webp", 0.82));
+        const baseName = source.name.replace(/\.[^.]+$/, "") || "image";
+        if (optimizedBlob && optimizedBlob.size > 0 && optimizedBlob.size < source.size) {
+          uploadFile = new File([optimizedBlob], baseName + ".webp", {type:"image/webp",lastModified:source.lastModified});
+        }
+        const thumbScale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
+        const thumbCanvas = document.createElement("canvas");
+        thumbCanvas.width = Math.max(1, Math.round(bitmap.width * thumbScale));
+        thumbCanvas.height = Math.max(1, Math.round(bitmap.height * thumbScale));
+        thumbCanvas.getContext("2d").drawImage(bitmap, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        const thumbBlob = await new Promise(resolve => thumbCanvas.toBlob(resolve, "image/webp", 0.76));
+        if (thumbBlob && thumbBlob.size > 0 && thumbBlob.size <= 512 * 1024) {
+          thumbnail = new File([thumbBlob], baseName + ".thumb.webp", {type:"image/webp",lastModified:source.lastModified});
+        }
+      } catch {
+        // Keep the original when the browser cannot decode/encode this image.
+      } finally {
+        bitmap?.close?.();
+      }
+    }
+    data.append("files", uploadFile, uploadFile.name);
+    if (thumbnail) {
+      data.append("thumbnailIndexes", String(index));
+      data.append("thumbnails", thumbnail, thumbnail.name);
+    }
+  }
+  return data;
+}
+window.SriHashPrepareMediaUpload = prepareMediaUpload;
+
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, reviews: [] };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
@@ -290,21 +338,39 @@ function bindLocationForm() {
 function renderMedia() {
   return `
     ${pageHeader("PHOTOGRAPHY & ASSETS","Media library","Upload, organize and safely remove business media. Normal deletion moves a file to Trash; permanent deletion is a separate owner action.")}
-    <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. Videos up to 15 MB each. Store only files the business has permission to use.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
+    <section class="panel"><div class="panel-head"><h2>Storage usage</h2><small>Tracked app-managed media</small></div><div class="panel-body" id="media-usage" aria-live="polite"><span class="field-help">Calculating storage footprint…</span></div></section>
+    <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. JPEG/PNG/AVIF images are resized to a maximum 2560 px and converted to WebP when smaller. A 480 px WebP thumbnail is stored separately. Animated GIF and unsupported browser formats are kept as uploaded. Videos up to 15 MB each.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
     <section class="panel"><div class="panel-head"><h2>Active media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>'}</div></div></section>
     <section class="panel"><div class="panel-head"><div><h2>Trash</h2><small id="media-trash-count">${state.mediaTrash.length} files</small></div><button class="action-btn danger" id="empty-media-trash" type="button">Empty Trash</button></div><div class="panel-body"><div class="media-grid" id="media-trash-grid">${state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>'}</div></div></section>`;
 }
 function mediaCard(media,trashed=false) {
-  const previewUrl=trashed?`/api/admin/media/${encodeURIComponent(media.id)}/preview`:media.url;
-  const visual=media.content_type.startsWith("image/")?`<img src="${esc(previewUrl)}" alt="">`:`<video src="${esc(previewUrl)}" muted preload="metadata"></video>`;
+  const previewUrl=trashed?`/api/admin/media/${encodeURIComponent(media.id)}/preview`:(media.thumbnailUrl||media.url);
+  const visual=media.content_type.startsWith("image/")?`<img src="${esc(previewUrl)}" alt="" loading="lazy">`:`<video src="${esc(previewUrl)}" muted preload="metadata"></video>`;
   const action=trashed
     ?'<button class="action-btn" data-restore-media="'+esc(media.id)+'">Restore</button> <button class="action-btn danger" data-permanent-media="'+esc(media.id)+'">Delete forever</button>'
     :'<button class="action-btn danger" data-delete-media="'+esc(media.id)+'">Move to Trash</button>';
   return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB · ${esc(media.content_type)}</small><br>${trashed?'<small>Trashed: '+esc(media.deleted_at||"")+'</small><br>':""}${action}</div></article>`;
 }
+function formatMediaBytes(value) {
+  const bytes=Math.max(0,Number(value)||0);
+  if(bytes<1024)return bytes+" B";
+  if(bytes<1024*1024)return (bytes/1024).toFixed(1)+" KB";
+  if(bytes<1024*1024*1024)return (bytes/1024/1024).toFixed(2)+" MB";
+  return (bytes/1024/1024/1024).toFixed(2)+" GB";
+}
+async function refreshMediaUsage() {
+  const usage=await api("admin/media/usage");
+  state.mediaUsage=usage;
+  const host=$("#media-usage");
+  if(!host)return;
+  const percent=usage.referenceBytes?Math.min(100,Math.round(usage.trackedBytes/usage.referenceBytes*100)):0;
+  const statusLabel=usage.status==="critical"?"Critical — nearing the reference threshold":usage.status==="warning"?"Warning — review large files":"Within the configured warning threshold";
+  host.innerHTML='<div class="media-usage-head"><strong>'+formatMediaBytes(usage.trackedBytes)+'</strong><span>'+percent+'% of 10 GB reference</span></div><div class="media-usage-track" role="progressbar" aria-label="Tracked media storage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span class="media-usage-fill '+esc(usage.status)+'" style="width:'+percent+'%"></span></div><div class="media-usage-stats"><span>Active: '+formatMediaBytes(usage.activeBytes)+' ('+usage.activeCount+' files)</span><span>Trash: '+formatMediaBytes(usage.trashBytes)+' ('+usage.trashCount+' files)</span><span>Thumbnails: '+usage.thumbnailCount+'</span></div><p class="field-help">'+esc(statusLabel)+'. '+esc(usage.note||"")+' The 10 GB figure is the standard R2 free storage allowance; billing is measured as GB-month, not an instantaneous hard cap.</p>';
+}
 async function refreshMediaGrid() {
   const [active,trash]=await Promise.all([api("admin/media"),api("admin/media/trash")]);
   state.media=active.media||[];state.mediaTrash=trash.media||[];
+  await refreshMediaUsage();
   const grid=$("#media-grid");if(grid){grid.innerHTML=state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>';bindMediaDelete();}
   const trashGrid=$("#media-trash-grid");if(trashGrid){trashGrid.innerHTML=state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>';bindMediaTrash();}
   const count=$("#media-count");if(count)count.textContent=`${state.media.length} files`;
@@ -340,7 +406,7 @@ function bindMediaForm() {
   form.addEventListener("submit",async event=>{
     event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");
     button.disabled=true;status.textContent="Uploading…";
-    try{const data=new FormData(form);await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete.",true);await refreshMediaGrid();await refreshMedia();}
+    try{const input=$("#media-files");const data=await prepareMediaUpload([...input.files]);status.textContent="Compressing images and uploading…";await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete. Supported images were optimized and thumbnails generated.",true);await refreshMediaGrid();await refreshMedia();}
     catch(error){statusMessage(status,error.message);}
     finally{button.disabled=false;}
   });
@@ -540,7 +606,7 @@ function bindSettingsForm() {
         const selected=form.elements[file]?.files?.[0];
         const existing=form.elements[id]?.value||"";
         if(selected){
-          const upload=new FormData();upload.append("files",selected);
+          const upload=await prepareMediaUpload([selected]);
           const uploaded=await api("admin/media",{method:"POST",body:upload});
           values[id]=uploaded.media?.[0]?.id||existing;
         }else values[id]=existing;

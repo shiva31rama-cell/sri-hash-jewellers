@@ -43,11 +43,10 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 - Online payment gateway.
 - POS integration and automatic inventory tracking.
 - Public booking or feedback submission.
-- Automated SMS/email/WhatsApp notifications.
-- Automated image compression/thumbnail generation and R2 usage alerts.
+- Automated email/SMS/WhatsApp notifications. The Media Library provides client-side image optimization, WebP thumbnails and a D1-tracked storage warning; it is not an account-wide R2 billing alert.
 - Automated scheduled market refresh; current implementation is manual/on-demand.
 - Purity testing, assay certification or hallmark verification.
 
 ## Production gates
 
-Apply additive migrations through 0011 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `GOLDAPI_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.
+Apply additive migrations through 0012 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `GOLDAPI_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.

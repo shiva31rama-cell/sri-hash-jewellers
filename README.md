@@ -62,7 +62,7 @@ Open `/admin/`. Every `/api/admin/*` mutation requires an active owner session.
 | Catalogue | Add, edit, publish, hide and delete jewellery reference designs |
 | Gallery | Publish, edit and remove approved images |
 | Services / Locations | Manage services, branch/location names, addresses, phone numbers, map links and opening hours |
-| Media library | Upload, preview and manage public images/videos; move files to Trash, restore or permanently delete |
+| Media library | Upload, optimize JPEG/PNG/AVIF, generate WebP thumbnails, preview files, monitor tracked storage, move to Trash, restore or permanently delete |
 | Custom orders & stories | Record in-store/WhatsApp custom work, track status, attach photos/videos and publish approved customer stories |
 | Market rates | Refresh provider spot data, set owner business rates and choose which metals are public |
 | Metal calculator | Estimate-only calculations for gold, silver, platinum and palladium |
@@ -88,6 +88,15 @@ The owner profile is the source of truth for the customer-facing brand and conta
 Brand assets are uploaded to R2 through the admin profile. The profile stores media IDs; the public API resolves only active public image assets to URLs. Public profile/content endpoints use `Cache-Control: no-store` so a fresh page load sees saved changes without waiting for an old 60-second API cache. New customer page loads receive the saved brand and contact details without a code deployment. Existing browser tabs may need a reload. New bills also store a snapshot of the active logo, brand subtitle and colours; changing the profile later does not rewrite issued bills.
 
 Branch/office details are managed in the Locations module, not duplicated in the brand profile.
+
+### Media optimization and storage warnings
+
+- JPEG, PNG and AVIF uploads are decoded in the browser, resized to a maximum 2560-pixel dimension and converted to WebP only when the result is smaller.
+- A 480-pixel WebP thumbnail is generated when browser decoding succeeds. Animated GIF, WebP and unsupported formats are preserved unchanged.
+- Thumbnails are stored as separate R2 objects and tracked in D1. Trash, Restore and permanent deletion handle both original and thumbnail objects.
+- The Media Library reports the D1-tracked footprint, including active files, Trash and thumbnails. Default warning/critical thresholds are 7 GB and 9 GB, configurable with MEDIA_USAGE_WARNING_BYTES and MEDIA_USAGE_CRITICAL_BYTES.
+- This is an app-managed storage estimate, not a live account-wide R2 meter or a billing forecast. Cloudflare measures standard R2 storage in GB-month; objects outside this application are not included.
+
 
 ## 3. Live precious-metal market data
 
@@ -282,6 +291,7 @@ The old public booking and feedback POST routes return HTTP 410. They do not cre
 | `0009_market_rates_custom_orders.sql` | Metal-rate cache/business rates and custom-order/story records |
 | `0010_multi_metal_bills.sql` | Adds a metal type to saved customer bills; existing bills default to gold |
 | `0011_market_refresh_guard.sql` | Adds an atomic D1 refresh guard so failed/concurrent attempts cannot bypass the 10-minute provider cooldown |
+| `0012_media_thumbnails.sql` | Adds thumbnail object metadata and corrects legacy provider labels to GoldAPI.dev |
 
 Migrations are additive. Do not reset or recreate the existing production D1 database.
 
@@ -353,6 +363,8 @@ Before deploying:
    ```
 8. Verify `/api/health`, public profile, customer stories, owner sign-in, R2 upload/Trash/Restore, market-rate refresh, bill photos, payment ledger and print/export on the deployed domain.
 
+If Wrangler reports D1 API error 7403, the active OAuth session or API token lacks the required D1 permission. Cloudflare documents 7403 as a service authorization failure. Create an account-scoped API token with Account > D1 > Edit, then set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the current terminal session. Do not paste the token into Git, .dev.vars, a chat or a command history. Remove the temporary environment variables when finished. If the account member itself lacks D1 Edit, an account administrator must grant the role. Do not bypass this error by recreating the database.
+
 Do not run a remote migration or deployment until the account/database target and secrets have been checked. Local CI does not prove production bindings or production data correctness.
 
 ## 13. Testing and quality gates
@@ -360,7 +372,7 @@ Do not run a remote migration or deployment until the account/database target an
 GitHub Actions includes:
 
 - **Validate:** JavaScript syntax, gold calculation tests, API/security tests and SQL migrations in SQLite.
-- **Worker + D1 integration:** disposable local D1, Wrangler Worker and Playwright customer/admin workflows.
+- **Worker + D1 integration:** disposable local D1, Wrangler Worker and Playwright customer/admin workflows, including thumbnail serving and media-usage calculations.
 - **Responsive browser tests:** customer and admin UI at seven viewport widths.
 - **CodeQL:** static security analysis for JavaScript.
 

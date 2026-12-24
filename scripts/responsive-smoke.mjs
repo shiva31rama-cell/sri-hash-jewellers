@@ -66,12 +66,17 @@ function fixtureFor(url, method) {
   if (url.pathname === "/api/admin/locations") return { locations: [] };
   if (url.pathname === "/api/admin/custom-orders") return { orders: [] };
   if (url.pathname === "/api/admin/market-rates") return { rates: [
-    {metal:"gold",spotPrice:7200,businessRate:7350,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"2026-12-23T00:00:00.000Z",publicEnabled:true},
-    {metal:"silver",spotPrice:85,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
-    {metal:"platinum",spotPrice:3100,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
-    {metal:"palladium",spotPrice:2800,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:false}
-  ], configured: false, provider: "Metals.Dev" };
+    {metal:"gold",spotPrice:7200,businessRate:7350,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"2026-12-23T00:00:00.000Z",publicEnabled:true},
+    {metal:"silver",spotPrice:85,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
+    {metal:"platinum",spotPrice:3100,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
+    {metal:"palladium",spotPrice:2800,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:false}
+  ], configured: false, provider: "GoldAPI.dev" };
   if (url.pathname === "/api/admin/media") return { media: [] };
+  if (url.pathname === "/api/admin/media/usage") return {
+    mediaCount:0,activeCount:0,trashCount:0,thumbnailCount:0,trackedBytes:0,activeBytes:0,trashBytes:0,
+    referenceBytes:10737418240,warningBytes:7516192768,criticalBytes:9663676416,status:"ok",
+    note:"Tracked test fixture only."
+  };
   if (url.pathname === "/api/admin/media/trash") return { media: [] };
   if (url.pathname === "/api/admin/gallery") return { gallery: [] };
   if (url.pathname === "/api/analytics" && method === "POST") return { accepted: true };

@@ -127,38 +127,39 @@ Media objects are stored in R2; D1 stores:
 - Visibility.
 - Creation time.
 - Optional soft-delete timestamp.
+- Optional WebP thumbnail object key and size.
 
-Normal delete moves a media record to Trash. Trashed files are not served by the public media endpoint. Owners can privately preview and restore them. Delete Forever and Empty Trash delete the R2 object and D1 metadata after reference checks.
+Normal delete moves a media record to Trash. Trashed files are not served by the public media endpoint. Owners can privately preview and restore them. Delete Forever and Empty Trash delete the R2 original and thumbnail objects plus D1 metadata after reference checks.
 
 The application blocks deletion when a product, gallery entry, bill, feedback relation or custom-order record references the asset. Copies already downloaded or cached externally cannot be recalled.
 
-Accepted formats are common raster images and MP4/WEBM videos. The current upload limits are 8 MB per image and 15 MB per video. Image compression, thumbnails and automatic R2 usage alerts remain future work.
+Accepted formats are common raster images and MP4/WEBM videos. The browser optimizes JPEG/PNG/AVIF images to a maximum 2560-pixel dimension, converts them to WebP only when the result is smaller, and creates a 480-pixel WebP thumbnail when the browser can decode the source. Animated GIF, WebP and unsupported formats are retained as uploaded. The server validates thumbnail type, signature and size before writing both objects to R2.
 
+The Media Library displays an app-managed storage footprint, active/trash totals and a warning state. It is calculated from D1-tracked media records and thumbnail sizes; it is not a live account-wide R2 usage or billing meter. The default warning and critical thresholds are 70% and 90% of the 10 GB standard R2 free storage reference and can be overridden with MEDIA_USAGE_WARNING_BYTES and MEDIA_USAGE_CRITICAL_BYTES. Cloudflare bills storage using GB-month, so the instantaneous display is an operational warning, not a bill prediction.
 ### 4.5 Precious-metal market rates
 
-Provider: Metals.Dev spot API.
+Provider: GoldAPI.dev spot API.
 
 Supported metals:
-- Gold.
-- Silver.
-- Platinum.
-- Palladium.
+- Gold (XAU).
+- Silver (XAG).
+- Platinum (XPT).
+- Palladium (XPD).
 
-The Worker requests INR and gram units. The API key is stored as `METALS_DEV_API_KEY`, never in browser JavaScript.
+The Worker uses the private GOLDAPI_DEV_API_KEY secret. It requests INR per gram from the provider and validates the metal symbol, currency, timestamp, unit and positive quote for all four metals before writing a complete snapshot to D1.
 
 Flow:
 1. Owner opens Market rates.
 2. Owner clicks Refresh live rates.
-3. Worker calls the provider.
-4. Worker checks HTTP status, provider success status and all four positive numeric values.
-5. Worker updates D1 only after the response passes validation.
-6. Public endpoint returns cached data for owner-enabled metals.
+3. Worker atomically claims a 10-minute D1 refresh slot before external calls.
+4. Worker calls all four metal endpoints.
+5. Worker updates D1 only after the complete four-metal response passes validation.
+6. Public endpoint returns cached data only for owner-enabled metals with a fresh provider timestamp.
 7. Owner sets a separate business rate and chooses public visibility.
 
-The provider advertises no charge for the first 100 requests/month and a maximum 60-second data delay; actual monthly quota depends on the selected plan. Refresh is manual/on-demand in this implementation. Do not claim second-by-second streaming or exchange/MCX/IBJA authority pricing. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+One refresh uses four provider requests. The current Free plan documents 100 requests/hour. The public storefront displays the required GoldAPI.dev attribution link beside reference prices. These are indicative spot references, not official IBJA/MCX benchmark rates or the shop's final retail quote. Provider terms disclaim accuracy/availability warranties and restrict redistribution through a separate API/feed without a separate agreement.
 
 The API stores market spot and owner business rate separately. Gold Desk can fill the rate input from either value. The owner must choose the correct rate basis. A saved bill retains the applied rate snapshot and is not changed by future market updates.
-
 ### 4.6 Custom orders and customer stories
 
 The custom-order record stores:
@@ -235,33 +236,24 @@ The server rejects a payment above the outstanding balance. Bill total, total pa
 
 ### Provider request
 
-```text
-GET https://api.metals.dev/v1/latest
-    ?api_key=<METALS_DEV_API_KEY>
-    &currency=INR
-    &unit=g
-```
+The Worker calls the GoldAPI.dev REST endpoint for each metal, using its symbol and INR currency path. Gold uses the 24K path segment. The API key is sent in the server-side X-API-Key header and is never returned to the browser.
 
-Expected data fields include:
-- `status`
-- `timestamp`
-- `currency`
-- `unit`
-- `metals.gold`
-- `metals.silver`
-- `metals.platinum`
-- `metals.palladium`
+Example gold request:
+
+```text
+GET https://goldapi.dev/api/v1/price/XAU/INR/24
+X-API-Key: <GOLDAPI_DEV_API_KEY>
+```
 
 ### Important limitations
 
 - A provider spot quote is not the local shop's final retail rate.
 - It may differ from MCX, IBJA, a jeweller's rate card, buyback rates and retail prices.
-- The provider advertises the first 100 requests/month at no charge; the account quota depends on the selected plan.
-- This app refreshes on demand to conserve the quota.
-- Provider outage, quota exhaustion or missing API key must never cause invented rates to be shown.
-- Previously cached data remains stored if a refresh fails; the UI should show its last fetched timestamp.
-- Verify current commercial display terms before using the provider in a live business website.
-
+- The provider's currently documented Free plan allows 100 requests/hour and requires visible attribution for commercial display; the public market-rate card links to GoldAPI.dev.
+- One refresh makes four provider calls and the Worker enforces a persistent 10-minute cooldown, including failed attempts and concurrent requests.
+- Provider outage, quota exhaustion, invalid timestamps or a missing API key must never cause invented rates to be shown.
+- Previously cached data remains stored if a refresh fails; the UI shows the last successful fetch time.
+- The provider terms disclaim accuracy/availability warranties and restrict redistribution through a separate API/feed without a separate agreement.
 ## 6. System architecture
 
 ```mermaid
@@ -276,7 +268,7 @@ flowchart LR
     D[(D1)]
     R[(R2)]
   end
-  P[Metals.Dev API]
+  P[GoldAPI.dev API]
   C --> AS
   A --> AS
   C --> W
@@ -421,12 +413,13 @@ The GitHub integration workflow creates disposable local D1 state and runs Playw
 ## 12. Production deployment checklist
 
 - [ ] Confirm Cloudflare account ID and intended D1 database ID.
+- [ ] Confirm the Cloudflare account member or API token has D1 Edit permission; code 7403 is a service authorization failure.
 - [ ] Run remote migration list and review unapplied migrations.
-- [ ] Apply additive migrations 0006–0009 to the correct D1 database.
+- [ ] Apply additive migrations 0006–0012 to the correct D1 database.
 - [ ] Verify `DB` binding and `MEDIA` R2 binding to `srihashpictures`.
 - [ ] Set `SESSION_SECRET`.
 - [ ] Set one-time `ADMIN_SETUP_TOKEN`; remove/rotate after owner setup.
-- [ ] Set `METALS_DEV_API_KEY` if live market refresh is required.
+- [ ] Set `GOLDAPI_DEV_API_KEY` if live market refresh is required.
 - [ ] Test Worker health endpoint.
 - [ ] Test owner login and profile update.
 - [ ] Test logo upload and public brand update.

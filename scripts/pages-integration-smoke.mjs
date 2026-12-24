@@ -112,10 +112,20 @@ try {
 
   // Brand identity, contact details and social links are controlled by the owner profile.
   const brandUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
-    multipart: { files: { name: "integration-brand-logo.png", mimeType: "image/png", buffer: Buffer.from("brand-logo-bytes") } }
+    multipart: {
+      files: { name: "integration-brand-logo.png", mimeType: "image/png", buffer: Buffer.from("brand-logo-bytes") },
+      thumbnailIndexes: "0",
+      thumbnails: { name: "integration-brand-logo.thumb.webp", mimeType: "image/webp", buffer: Buffer.from("RIFF1234WEBPthumbnail-bytes") }
+    }
   });
   assert.equal(brandUpload.status(), 201);
-  const brandMediaId = (await brandUpload.json()).media[0].id;
+  const brandUploadPayload = await brandUpload.json();
+  const brandMediaId = brandUploadPayload.media[0].id;
+  assert.equal(brandUploadPayload.media[0].thumbnailUrl, "/api/media/" + brandMediaId + "/thumbnail");
+  const initialMediaUsage = await (await owner.request.get(BASE_URL + "/api/admin/media/usage")).json();
+  assert.equal(initialMediaUsage.mediaCount, 1);
+  assert.equal(initialMediaUsage.thumbnailCount, 1);
+  assert.ok(initialMediaUsage.trackedBytes > Buffer.from("brand-logo-bytes").length);
   const profileUpdate = await owner.request.put(BASE_URL + "/api/admin/settings", {
     data: { profile: {
       businessName: "SRI HASH Integration Jewellers",
@@ -145,6 +155,9 @@ try {
   assert.equal(updatedPublicProfilePayload.profile.brandPrimaryColor, "#183b32");
   assert.equal(updatedPublicProfilePayload.profile.brandLogoUrl, "/api/media/" + brandMediaId);
   assert.equal("brandLogoMediaId" in updatedPublicProfilePayload.profile, false, "Public profile should expose the resolved asset URL, not the internal media ID.");
+  const publicThumbnail = await customer.request.get(BASE_URL + "/api/media/" + brandMediaId + "/thumbnail");
+  assert.equal(publicThumbnail.status(), 200);
+  assert.match(publicThumbnail.headers()["content-type"], /image\/webp/i);
 
   // Public social links must update without introducing customer forms or writes.
   await customer.reload({ waitUntil: "networkidle" });

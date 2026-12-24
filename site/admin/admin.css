@@ -397,3 +397,13 @@ html, body {
 .market-refresh-meta span{font-size:10px;color:var(--owner-muted)}
 .market-refresh-meta strong{font-size:11px;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:740px){.market-refresh-meta{grid-template-columns:1fr;gap:4px}.market-refresh-meta strong{margin-bottom:6px}}
+
+.media-usage-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.media-usage-head strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.media-usage-track{height:12px;margin:12px 0;border-radius:999px;background:var(--surface-muted,#e8ece9);overflow:hidden}
+.media-usage-fill{display:block;height:100%;border-radius:inherit;background:var(--success,#32805b);transition:width .2s ease}
+.media-usage-fill.warning{background:var(--warning,#c58a24)}
+.media-usage-fill.critical{background:var(--danger,#b54b43)}
+.media-usage-stats{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:.88rem}
+.media-usage-stats span{color:var(--muted,#68756d)}
+@media(max-width:600px){.media-usage-head{align-items:flex-start;flex-direction:column}.media-usage-stats{display:grid;grid-template-columns:1fr}}

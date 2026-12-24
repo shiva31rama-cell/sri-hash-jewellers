@@ -20,3 +20,5 @@ The maintained branch is `main`. Coordinate changes before editing production da
 - Preserve the distinction between market spot prices and owner business rates.
 - Do not claim a bill/payment action succeeded until the API confirms it.
 - Add tests and update README/project documentation when behavior changes.
+- Use additive migrations; the current schema is numbered through 0012.
+- Keep the D1-tracked media usage display separate from Cloudflare account-wide billing metrics.

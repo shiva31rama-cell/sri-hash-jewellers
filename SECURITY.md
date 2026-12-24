@@ -18,4 +18,4 @@ Do not send passwords, OTPs, Cloudflare tokens or API key values in issues or ch
 
 ## Secrets
 
-Secrets such as `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and `METALS_DEV_API_KEY` belong in Cloudflare Worker secrets or local ignored `.dev.vars` only. Rotate a secret immediately if it is exposed.
+Secrets such as `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and `GOLDAPI_DEV_API_KEY` belong in Cloudflare Worker secrets or local ignored `.dev.vars` only. Rotate a secret immediately if it is exposed.

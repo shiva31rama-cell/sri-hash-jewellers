@@ -29,7 +29,7 @@ Workers Static Assets                 /admin/ owner portal
 - API: `functions/api/[[path]].js`.
 - Gold calculation: `functions/_lib/gold.mjs`.
 - Database: Cloudflare D1 (SQLite).
-- Media: Cloudflare R2.
+- Media: Cloudflare R2 with browser-side image optimization, WebP thumbnails and a tracked storage warning.
 - Build/deploy/local: Wrangler.
 - Browser tests: Playwright.
 - Automation/security: GitHub Actions and CodeQL.
@@ -119,7 +119,7 @@ Interview answer:
 | JavaScript | Handles browser behavior and API requests | Navigation, profile updates, billing UI |
 | Cloudflare Workers | Runs server-side code close to users | Authenticated API and validation |
 | Cloudflare D1 | Serverless SQL database | Business data, orders, rates and bills |
-| Cloudflare R2 | Object storage for files | Logos, catalogue photos, videos and bill images |
+| Cloudflare R2 | Object storage for files | Logos, optimized catalogue photos, WebP thumbnails, videos and bill images |
 | Wrangler | Cloudflare development/deploy CLI | Local Worker, migrations and deployment |
 | Playwright | Browser automation framework | End-to-end and responsive tests |
 | GitHub Actions | Automated repository workflows | CI and CodeQL |
