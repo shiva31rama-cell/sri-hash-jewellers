@@ -254,8 +254,7 @@ async function testAdmin(browser) {
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
   assert.equal(await page.locator("#custom-order-form").count(), 1);
 
-  await page.locator("#mobile-more-toggle").click();
-  await page.locator("#mobile-more-panel").getByRole("button", { name: "Gold calculator" }).click();
+  await page.locator(".mobile-admin-nav").getByRole("button", { name: "Gold calculator" }).click();
   await page.locator("#page-content .page-head h1").waitFor();
   await page.locator("#gold-bill-form").waitFor();
   assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Gold calculator");
