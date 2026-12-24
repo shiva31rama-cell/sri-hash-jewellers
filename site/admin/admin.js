@@ -1030,13 +1030,27 @@ function renderInventory(){
  '<label class="field"><span>Unit selling price (₹)</span><input name="unitSalePrice" type="number" min="0" step="0.01" value="0"></label>'+
  '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save item</button><span id="biz-inventory-status" class="form-inline-status"></span></div></form></div></section>'+
  '<section class="panel"><div class="panel-head"><h2>Stock register</h2><small>'+state.inventory.length+' SKUs</small></div><div class="table-wrap"><table><thead><tr><th>Item / SKU</th><th>Metal</th><th>Net weight</th><th>Purity</th><th>Qty</th><th>Reorder</th><th>Price</th><th></th></tr></thead><tbody>'+
- (state.inventory.length?state.inventory.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.sku)+' · '+esc(x.category)+(x.huid?' · '+esc(x.huid):'')+'</div></td><td>'+esc(nice(x.metalType))+'</td><td>'+Number(x.netWeight).toFixed(3)+' g</td><td>'+x.purityPpt+' ppt</td><td><strong>'+x.stockQuantity+'</strong></td><td>'+x.reorderLevel+'</td><td>'+businessMoney(x.unitSalePrice)+'</td><td><details class="stock-adjust-details"><summary>Adjust</summary><form data-biz-stock-adjust="'+esc(x.id)+'" class="stock-adjust-form"><input name="quantityDelta" type="number" required placeholder="+/- qty"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Save</button></form></details></td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No stock items yet. Register an item or receive a purchase.</div></td></tr>')+
- '</tbody></table></div></section>';
+ (state.inventory.length?state.inventory.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.sku)+' · '+esc(x.category)+(x.huid?' · '+esc(x.huid):'')+'</div></td><td>'+esc(nice(x.metalType))+'</td><td>'+Number(x.netWeight).toFixed(3)+' g</td><td>'+x.purityPpt+' ppt</td><td><strong>'+x.stockQuantity+'</strong></td><td>'+x.reorderLevel+'</td><td>'+businessMoney(x.unitSalePrice)+'</td><td><details class="stock-adjust-details"><summary>Adjust</summary><form data-biz-stock-adjust="'+esc(x.id)+'" class="stock-adjust-form"><input name="quantityDelta" type="number" required placeholder="+/- qty"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Save</button></form></details><button type="button" class="action-btn" data-biz-stock-history="'+esc(x.id)+'">History</button></td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No stock items yet. Register an item or receive a purchase.</div></td></tr>')+
+ '</tbody></table></div></section><dialog id="biz-stock-history-dialog" class="business-history-dialog"><div class="panel-head"><div><span class="dashboard-kicker">STOCK TRACEABILITY</span><h2 id="biz-stock-history-title">Item movement history</h2></div><button type="button" class="action-btn" id="biz-stock-history-close">Close</button></div><div class="table-wrap" id="biz-stock-history-body"></div></dialog>';
 }
 function bindInventory(){
  const f=$("#biz-inventory-form"),st=$("#biz-inventory-status");
  f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("inventory");notify("Inventory item registered.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
  root.querySelectorAll("[data-biz-stock-adjust]").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory/"+encodeURIComponent(f.dataset.bizStockAdjust)+"/adjust",{method:"POST",body:JSON.stringify({quantityDelta:Number(d.quantityDelta),reason:d.reason})});await loadBusinessLists();navigate("inventory");notify("Stock movement recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+
+ root.querySelectorAll("[data-biz-stock-history]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;
+   try{
+     const data=await api("admin/business/inventory/"+encodeURIComponent(button.dataset.bizStockHistory)+"/movements");
+     const host=$("#biz-stock-history-body"),title=$("#biz-stock-history-title"),dialog=$("#biz-stock-history-dialog");
+     title.textContent=(data.item?.sku||"")+" · "+(data.item?.name||"");
+     host.innerHTML='<table><thead><tr><th>Date</th><th>Movement</th><th>Quantity</th><th>Weight</th><th>Reference</th><th>Note</th></tr></thead><tbody>'+
+       ((data.movements||[]).map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.movement_type))+'</td><td>'+Number(x.quantity_delta||0)+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td><td>'+esc(x.reference_type||"")+' '+esc(x.reference_id||"")+'</td><td>'+esc(x.note||"")+'</td></tr>').join("")||'<tr><td colspan="6">No movements recorded.</td></tr>')+'</tbody></table>';
+     dialog.showModal();
+   }catch(error){notify(error.message);}
+   finally{button.disabled=false;}
+ }));
+ $("#biz-stock-history-close")?.addEventListener("click",()=>$("#biz-stock-history-dialog")?.close());
 }
 function renderPurchases(){
  return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Purchase receiving","Receive stock from suppliers. The purchase, inventory and stock movement are recorded together.")+
