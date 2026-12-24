@@ -707,6 +707,13 @@ function bindCustomOrders() {
         const media=result.media?.[0];
         if(!media?.id)throw new Error("Upload finished without a media ID.");
         await refreshMedia();
+        // The custom-order editor keeps a scoped select list; append the new
+        // asset there before selecting it rather than assuming a live option exists.
+        if(![...select.options].some(option=>option.value===media.id)){
+          const option=document.createElement("option");
+          option.value=media.id;option.textContent=media.fileName||file.name;
+          select.appendChild(option);
+        }
         select.value=media.id;
         previewMedia(select,preview);
         if(status)status.textContent="Uploaded and selected: "+(media.fileName||file.name);
