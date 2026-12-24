@@ -1108,7 +1108,26 @@ async function renderPage() {
   $("#current-page-title").textContent=title;
   const content=$("#page-content");
   try {
-    if(state.page==="dashboard") content.innerHTML=renderDashboard();
+    if(state.page==="dashboard") {
+      content.innerHTML=renderDashboard()+
+        '<section class="panel business-overview-panel"><div class="panel-head"><div><span class="dashboard-kicker">OWNER WORKSPACE 2.0</span><h2>Daily business operations</h2><small>Live totals from posted sales, purchases, stock and expenses.</small></div><button class="action-btn" type="button" id="refresh-business-overview">Refresh</button></div><div class="panel-body" id="business-overview-content"><div class="blank-state">Loading operational figures…</div></div></section>';
+      const refreshOverview=async()=>{
+        const host=$("#business-overview-content");if(!host)return;
+        try{
+          const data=await api("admin/business/overview");
+          const cards=[
+            ["Today’s sales",data.salesToday],["Today’s purchases",data.purchasesToday],
+            ["Sales this month",data.salesMonth],["Outstanding receivables",data.outstandingReceivables],
+            ["Month expenses",data.expensesMonth]
+          ];
+          host.innerHTML='<div class="business-overview-grid">'+cards.map(([label,value])=>'<article><span>'+esc(label)+'</span><strong>'+new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0)+'</strong></article>').join("")+
+            '<article><span>Active customers</span><strong>'+Number(data.activeCustomers||0).toLocaleString("en-IN")+'</strong></article><article><span>Active suppliers</span><strong>'+Number(data.activeSuppliers||0).toLocaleString("en-IN")+'</strong></article><article><span>Inventory pieces</span><strong>'+Number(data.stockPieces||0).toLocaleString("en-IN")+'</strong></article><article><span>Pending repairs / karigar jobs</span><strong>'+Number(data.pendingRepairs||0)+' / '+Number(data.pendingKarigarJobs||0)+'</strong></article></div>'+
+            '<div class="business-metal-summary">'+(data.stockByMetal||[]).map(item=>'<span>'+esc(nice(item.metalType))+': <strong>'+Number(item.weightGrams||0).toFixed(3)+' g</strong> · '+Number(item.pieces||0)+' pcs</span>').join("")+'</div>';
+        }catch(error){host.innerHTML='<div class="notice warning">Operational summary is not available yet. Check whether migration 0013 has been applied. '+esc(error.message)+'</div>';}
+      };
+      $("#refresh-business-overview")?.addEventListener("click",refreshOverview);
+      await refreshOverview();
+    }
     if(state.page==="customers") { await loadBusinessLists();content.innerHTML=renderCustomers();bindCustomers(); }
     if(state.page==="suppliers") { await loadBusinessLists();content.innerHTML=renderSuppliers();bindSuppliers(); }
     if(state.page==="inventory") { const d=await api("admin/business/inventory");state.inventory=d.items||[];content.innerHTML=renderInventory();bindInventory(); }
