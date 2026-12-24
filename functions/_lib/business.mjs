@@ -2,18 +2,24 @@ import { json, fail, readJson, nowIso, text, newId, normalisePhone, validPhone }
 
 const METALS = new Set(["gold","silver","diamond","platinum","palladium","other"]);
 const PAYMENT_METHODS = new Set(["cash","upi","bank_transfer","card","other"]);
+function invalid(message) {
+  const error = new Error(message);
+  error.status = 400;
+  error.code = "VALIDATION_ERROR";
+  throw error;
+}
 
 function paise(value, label, allowZero = true) {
   const raw = String(value ?? (allowZero ? "0" : "")).trim();
-  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) throw new Error(label + " must be a valid amount with up to two decimal places.");
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) invalid(label + " must be a valid amount with up to two decimal places.");
   const [whole, fraction = ""] = raw.split(".");
   const amount = Number(whole) * 100 + Number((fraction + "00").slice(0,2));
-  if (!Number.isSafeInteger(amount) || amount < 0 || (!allowZero && amount === 0)) throw new Error(label + " is outside the allowed range.");
+  if (!Number.isSafeInteger(amount) || amount < 0 || (!allowZero && amount === 0)) invalid(label + " is outside the allowed range.");
   return amount;
 }
 function mg(value, label) {
   const raw = String(value ?? "0").trim();
-  if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw)) throw new Error(label + " must be a non-negative weight with up to three decimal places.");
+  if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw)) invalid(label + " must be a non-negative weight with up to three decimal places.");
   const [whole, fraction = ""] = raw.split(".");
   const result = Number(whole) * 1000 + Number((fraction + "000").slice(0,3));
   if (!Number.isSafeInteger(result)) throw new Error(label + " is outside the allowed range.");
@@ -21,7 +27,7 @@ function mg(value, label) {
 }
 function qty(value, label = "Quantity", max = 10000) {
   const number = Number(value);
-  if (!Number.isInteger(number) || number < 1 || number > max) throw new Error(label + " must be a whole number between 1 and " + max + ".");
+  if (!Number.isInteger(number) || number < 1 || number > max) invalid(label + " must be a whole number between 1 and " + max + ".");
   return number;
 }
 function money(value) { return Number(value || 0) / 100; }
@@ -36,7 +42,7 @@ async function rows(statement) {
 function validateDate(value, label) {
   const date = text(value,10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) || new Date(date + "T00:00:00Z").toISOString().slice(0,10) !== date) {
-    throw new Error(label + " must be a valid YYYY-MM-DD date.");
+    invalid(label + " must be a valid YYYY-MM-DD date.");
   }
   return date;
 }
