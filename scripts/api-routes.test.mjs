@@ -29,6 +29,9 @@ class MockStatement {
     if (this.sql.startsWith("SELECT id,metal_type,purity_ppt FROM business_metal_accounts WHERE id=?")) {
       return { id: "metal-1", metal_type: "gold", purity_ppt: 916 };
     }
+    if (this.sql.startsWith("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,wastage_mg,status FROM business_karigar_jobs WHERE id=?")) {
+      return this.db.karigarJob;
+    }
     if (this.sql.startsWith("SELECT id, email, active FROM admins WHERE id = ? LIMIT 1")) {
       return this.values[0] === "admin-1"
         ? { id: "admin-1", email: "owner@example.test", active: 1 }
@@ -50,10 +53,11 @@ class MockStatement {
 }
 
 class MockD1 {
-  constructor({ submissionCount = 0, service = { id: "svc-consult", title: "Jewellery consultation" }, profile = null } = {}) {
+  constructor({ submissionCount = 0, service = { id: "svc-consult", title: "Jewellery consultation" }, profile = null, karigarJob = { id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1", metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress" } } = {}) {
     this.submissionCount = submissionCount;
     this.service = service;
     this.profile = profile;
+    this.karigarJob = karigarJob;
     this.reads = [];
     this.writes = [];
   }
@@ -226,6 +230,8 @@ test("business customer records are owner-authenticated and audited", async () =
   assert.equal(payload.ok, true);
   assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_customers")));
   assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_audit_log")));
+  const indiaDateCode = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()).slice(2).replace(/-/g, "");
+  assert.match(payload.customerCode, new RegExp("^CUS-" + indiaDateCode + "-"), "Business record codes must use the India business date.");
 });
 
 test("business inventory endpoints reject unauthenticated requests", async () => {
@@ -271,6 +277,42 @@ test("business POS rejects empty sales without writing financial records", async
   assert.equal(db.writes.length, 0);
 });
 
+
+test("karigar job returns accumulate wastage before completion reconciliation", async () => {
+  const db = new MockD1({ karigarJob: {
+    id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1",
+    metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress"
+  }});
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/karigar-jobs/job-1/return", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { returnedWeight: "5.000", wastageWeight: "0.500", status: "completed" }
+  }, db);
+  assert.equal(response.status, 200);
+  assert.equal(payload.ok, true);
+  const update = db.writes.find(item => item.sql.startsWith("UPDATE business_karigar_jobs SET metal_returned_mg"));
+  assert.ok(update, "cumulative job return should be saved");
+  assert.equal(update.values[0], 5000);
+  assert.equal(update.values[1], 500);
+  assert.match(update.sql, /wastage_mg=wastage_mg\+\?/);
+});
+
+test("karigar job rejects returned metal plus cumulative wastage above the issued weight", async () => {
+  const db = new MockD1({ karigarJob: {
+    id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1",
+    metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress"
+  }});
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/karigar-jobs/job-1/return", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { returnedWeight: "5.100", wastageWeight: "0.500", status: "in_progress" }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "INVALID_METAL_RECONCILIATION");
+  assert.equal(db.writes.length, 0, "invalid metal reconciliation must not post ledger entries");
+});
 
 test("old-gold exchange is owner-authenticated", async () => {
   const db = new MockD1();
