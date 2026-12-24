@@ -401,7 +401,7 @@ function bindMediaMetadata() {
     try {
       const result=await api(`admin/media/${encodeURIComponent(id)}/metadata`,{method:"PATCH",body:JSON.stringify(values)});
       await refreshMediaGrid();
-      await refreshMedia();
+      
       notify(result.warning||"Media metadata saved.");
     } catch(error) { notify(error.message); }
   }));
@@ -410,7 +410,7 @@ function bindMediaDelete() {
   root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{
     if(!confirm("Move this file to Trash? It will be hidden from the website. You can restore it later."))return;
     const original=button.textContent;button.disabled=true;button.textContent="Moving…";
-    try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();await refreshMedia();notify("Media moved to Trash.");}
+    try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();notify("Media moved to Trash.");}
     catch(error){notify(error.message);}
     finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
@@ -418,7 +418,7 @@ function bindMediaDelete() {
 function bindMediaTrash() {
   root.querySelectorAll("[data-restore-media]").forEach(button=>button.addEventListener("click",async()=>{
     const original=button.textContent;button.disabled=true;button.textContent="Restoring…";
-    try{await api(`admin/media/${encodeURIComponent(button.dataset.restoreMedia)}/restore`,{method:"POST",body:"{}"});await refreshMediaGrid();await refreshMedia();notify("Media restored.");}
+    try{await api(`admin/media/${encodeURIComponent(button.dataset.restoreMedia)}/restore`,{method:"POST",body:"{}"});await refreshMediaGrid();notify("Media restored.");}
     catch(error){notify(error.message);}
     finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
@@ -444,7 +444,7 @@ function bindMediaForm() {
   form.addEventListener("submit",async event=>{
     event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");
     button.disabled=true;status.textContent="Uploading…";
-    try{const input=$("#media-files");const data=await prepareMediaUpload([...input.files]);status.textContent="Compressing images and uploading…";await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete. Supported images were optimized and thumbnails generated.",true);await refreshMediaGrid();await refreshMedia();}
+    try{const input=$("#media-files");const data=await prepareMediaUpload([...input.files]);status.textContent="Compressing images and uploading…";await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete. Supported images were optimized and thumbnails generated.",true);await refreshMediaGrid();}
     catch(error){statusMessage(status,error.message);}
     finally{button.disabled=false;}
   });
