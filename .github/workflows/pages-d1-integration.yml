@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 25
     env:
       SESSION_SECRET: local-integration-session-secret-only
+      PASSWORD_PEPPER: local-integration-password-pepper-only
       ADMIN_SETUP_TOKEN: local-integration-setup-token-only
       BASE_URL: http://localhost:8788
     steps:
@@ -33,7 +34,7 @@ jobs:
 
       - name: Create disposable local development secrets
         run: |
-          printf 'SESSION_SECRET="%s"\nADMIN_SETUP_TOKEN="%s"\n' "$SESSION_SECRET" "$ADMIN_SETUP_TOKEN" > .dev.vars
+          printf 'SESSION_SECRET="%s"\nPASSWORD_PEPPER="%s"\nADMIN_SETUP_TOKEN="%s"\n' "$SESSION_SECRET" "$PASSWORD_PEPPER" "$ADMIN_SETUP_TOKEN" > .dev.vars
 
       - name: Apply all migrations to an isolated local D1 database and test the Worker
         run: |
