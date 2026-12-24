@@ -508,6 +508,29 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true});
   }
 
+  if(path==="admin/business/reports"&&method==="GET"){
+    const today=new Date().toISOString().slice(0,10),defaultFrom=today.slice(0,7)+"-01";
+    const from=validateDate(url.searchParams.get("from")||defaultFrom,"Start date");
+    const to=validateDate(url.searchParams.get("to")||today,"End date");
+    if(from>to)return fail("Start date must be on or before the end date.",400,"VALIDATION_ERROR");
+    const [sales,purchases,expenses,metalMovements,stock]=await Promise.all([
+      rows(env.DB.prepare("SELECT substr(sold_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(total_paise),0) AS total,COALESCE(SUM(paid_paise),0) AS paid FROM business_sales WHERE status='issued' AND substr(sold_at,1,10) BETWEEN ? AND ? GROUP BY substr(sold_at,1,10) ORDER BY day DESC").bind(from,to)),
+      rows(env.DB.prepare("SELECT substr(purchased_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(total_paise),0) AS total,COALESCE(SUM(paid_paise),0) AS paid FROM business_purchases WHERE status='received' AND substr(purchased_at,1,10) BETWEEN ? AND ? GROUP BY substr(purchased_at,1,10) ORDER BY day DESC").bind(from,to)),
+      rows(env.DB.prepare("SELECT substr(occurred_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(amount_paise),0) AS total FROM business_expenses WHERE status='posted' AND substr(occurred_at,1,10) BETWEEN ? AND ? GROUP BY substr(occurred_at,1,10) ORDER BY day DESC").bind(from,to)),
+      rows(env.DB.prepare("SELECT a.metal_type,a.purity_ppt,COALESCE(SUM(m.weight_mg_delta),0) AS delta_mg FROM business_metal_movements m JOIN business_metal_accounts a ON a.id=m.account_id WHERE substr(m.created_at,1,10) BETWEEN ? AND ? GROUP BY a.metal_type,a.purity_ppt ORDER BY a.metal_type,a.purity_ppt DESC").bind(from,to)),
+      rows(env.DB.prepare("SELECT metal_type,COALESCE(SUM(net_weight_mg*stock_quantity),0) AS total_mg,COALESCE(SUM(stock_quantity),0) AS pieces FROM inventory_items WHERE status='active' GROUP BY metal_type ORDER BY metal_type"))
+    ]);
+    const sum=items=>items.reduce((value,row)=>value+Number(row.total||0),0);
+    return json({
+      from,to,
+      sales:{total:money(sum(sales)),paid:money(sales.reduce((v,r)=>v+Number(r.paid||0),0)),count:sales.reduce((v,r)=>v+Number(r.count||0),0),byDay:sales.map(r=>({...r,total:money(r.total),paid:money(r.paid)}))},
+      purchases:{total:money(sum(purchases)),paid:money(purchases.reduce((v,r)=>v+Number(r.paid||0),0)),count:purchases.reduce((v,r)=>v+Number(r.count||0),0),byDay:purchases.map(r=>({...r,total:money(r.total),paid:money(r.paid)}))},
+      expenses:{total:money(sum(expenses)),count:expenses.reduce((v,r)=>v+Number(r.count||0),0),byDay:expenses.map(r=>({...r,total:money(r.total)}))},
+      metalMovements:metalMovements.map(r=>({...r,weightGrams:grams(r.delta_mg)})),
+      currentStock:stock.map(r=>({...r,weightGrams:grams(r.total_mg)}))
+    });
+  }
+
   if(path==="admin/business/audit"&&method==="GET"){
     const data=await rows(env.DB.prepare("SELECT id,actor_admin_id,action,entity_type,entity_id,details_json,created_at FROM business_audit_log ORDER BY created_at DESC LIMIT 200"));
     return json({entries:data.map(row=>({...row,details:(()=>{try{return JSON.parse(row.details_json||"{}")}catch{return {}}})()}))});
