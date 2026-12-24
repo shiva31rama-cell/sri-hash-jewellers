@@ -834,3 +834,11 @@ td,th{border-color:#ece7dd}
 :root[data-theme="dark"] .brand-palette-preview small{color:#bac7bb}
 :root[data-theme="dark"] .brand-palette-preview strong{color:#f1eadf}
 @media(max-width:420px){.brand-palette-preview{align-items:flex-start;padding:11px}.brand-palette-swatches span{width:31px;height:31px}}
+
+
+.gallery-media-workflow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:start;padding:14px;border:1px solid #e5dfd3;border-radius:10px;background:#faf9f5}
+.gallery-media-workflow>.field{min-width:0}
+.gallery-media-workflow .gallery-media-preview{grid-column:1/-1}
+:root[data-theme="ivory"] .gallery-media-workflow{background:#fffaf1;border-color:#e6d9c5}
+:root[data-theme="dark"] .gallery-media-workflow{background:#1b2a21;border-color:#3d5142}
+@media(max-width:740px){.gallery-media-workflow{grid-template-columns:1fr;padding:11px}.gallery-media-workflow .gallery-media-preview{grid-column:auto}}
