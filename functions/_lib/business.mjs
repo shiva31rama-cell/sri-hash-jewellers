@@ -227,7 +227,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
       const quantity=qty(line.quantity,"Purchase quantity"),gross=mg(line.grossWeight,"Gross weight"),stone=mg(line.stoneWeight,"Stone weight");
       if(stone>gross)return fail("Stone weight cannot exceed gross weight.",400,"VALIDATION_ERROR");
       const purity=Number(line.purityPpt||0);if(!Number.isInteger(purity)||purity<0||purity>1000)return fail("Purity must be between 0 and 1000 parts per thousand.",400,"VALIDATION_ERROR");
-      const unitCost=paise(line.unitCost,"Unit cost"),lineTotal=unitCost*quantity;
+      const unitCost=paise(line.unitCost,"Unit cost",false),lineTotal=unitCost*quantity;
       if(!Number.isSafeInteger(lineTotal))return fail("Purchase line total is too large.",400,"VALIDATION_ERROR");
       const existing=await env.DB.prepare("SELECT id,metal_type,net_weight_mg,purity_ppt FROM inventory_items WHERE sku=?").bind(sku).first();
       if(existing&&(existing.metal_type!==metal||Number(existing.net_weight_mg)!==gross-stone||Number(existing.purity_ppt)!==purity))return fail("SKU "+sku+" already exists with different metal, net weight or purity. Use a new SKU for a different item.",409,"SKU_MISMATCH");
@@ -246,13 +246,13 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
         .bind(line.itemId,line.sku,line.name,line.category,line.metal,line.gross,line.stone,line.net,line.purity,line.huid,line.barcode,line.unitCost,now,now));
       statements.push(env.DB.prepare("UPDATE inventory_items SET stock_quantity=stock_quantity+?,unit_cost_paise=?,updated_at=? WHERE sku=?")
         .bind(line.quantity,line.unitCost,now,line.sku));
-      statements.push(env.DB.prepare("INSERT INTO business_purchase_lines(id,purchase_id,item_id,sku_snapshot,item_name_snapshot,category_snapshot,metal_type_snapshot,quantity,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,unit_cost_paise,line_total_paise,created_at) SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM inventory_items WHERE sku=?")
+      statements.push(env.DB.prepare("INSERT INTO business_purchase_lines(id,purchase_id,item_id,sku_snapshot,item_name_snapshot,category_snapshot,metal_type_snapshot,quantity,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,unit_cost_paise,line_total_paise,created_at) SELECT ?,?,id,?,?,?,?,?,?,?,?,?,?,?,? FROM inventory_items WHERE sku=?")
         .bind(newId("pln"),id,line.sku,line.name,line.category,line.metal,line.quantity,line.gross,line.stone,line.net,line.purity,line.unitCost,line.lineTotal,now,line.sku));
       statements.push(env.DB.prepare("INSERT INTO inventory_movements(id,item_id,movement_type,quantity_delta,net_weight_mg_delta,unit_cost_paise,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,id,'purchase_in',?,?,?,?,?,?,?,? FROM inventory_items WHERE sku=?")
         .bind(newId("mov"),line.quantity,line.net*line.quantity,line.unitCost,"purchase",id,"Purchase received: "+purchaseNumber,admin?.id||"",now,line.sku));
     }
-    if(paid>0)statements.push(env.DB.prepare("INSERT INTO business_supplier_payments(id,purchase_id,supplier_id,method,amount_paise,reference,note,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-      .bind(newId("spm"),id,supplierId||null,text(input.paymentMethod,20)||"cash",paid,text(input.paymentReference,100),text(input.paymentNote,300),now,now));
+    if(paid>0){const supplierMethod=text(input.paymentMethod,20)||"cash";if(!PAYMENT_METHODS.has(supplierMethod))return fail("Choose a valid supplier payment method.",400,"VALIDATION_ERROR");statements.push(env.DB.prepare("INSERT INTO business_supplier_payments(id,purchase_id,supplier_id,method,amount_paise,reference,note,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+      .bind(newId("spm"),id,supplierId||null,supplierMethod,paid,text(input.paymentReference,100),text(input.paymentNote,300),now,now));}
     statements.push(audit(env,admin,"purchase.received","purchase",id,{purchaseNumber,totalPaise:total,lines:prepared.length}));
     try{await env.DB.batch(statements);}catch(error){if(String(error?.message||error).includes("CHECK constraint"))return fail("The purchase could not be received because a stock constraint failed. Check the SKU and quantity details.",409,"PURCHASE_CONFLICT");throw error;}
     return json({ok:true,id,purchaseNumber,total:money(total)},201);
@@ -270,7 +270,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(customerId){const customer=await env.DB.prepare("SELECT id,full_name,phone FROM business_customers WHERE id=? AND status='active'").bind(customerId).first();if(!customer)return fail("Select an active customer.",400,"VALIDATION_ERROR");customerName=customer.full_name;customerPhone=customer.phone;}
     const prepared=[];let subtotal=0;
     for(const line of lines){
-      const itemId=text(line.itemId,80),quantity=qty(line.quantity,"Sale quantity",1000),unitPrice=paise(line.unitPrice,"Unit sale price");
+      const itemId=text(line.itemId,80),quantity=qty(line.quantity,"Sale quantity",1000),unitPrice=paise(line.unitPrice,"Unit sale price",false);
       const item=await env.DB.prepare("SELECT id,sku,name,metal_type,net_weight_mg,stock_quantity FROM inventory_items WHERE id=? AND status='active'").bind(itemId).first();
       if(!item)return fail("One of the selected inventory items is unavailable.",409,"ITEM_UNAVAILABLE");
       if(Number(item.stock_quantity)<quantity)return fail("Insufficient stock for "+item.sku+". Available quantity: "+item.stock_quantity+".",409,"INSUFFICIENT_STOCK");
