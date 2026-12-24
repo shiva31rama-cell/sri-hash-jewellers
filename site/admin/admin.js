@@ -127,6 +127,31 @@ function renderAuth(mode = "login", message = "") {
     }
   });
 }
+function applyAdminLanguage(){
+ const selected=localStorage.getItem("sri-hash-admin-language")==="te"?"te":"en";
+ const picker=root.querySelector("#admin-language-select");
+ if(picker)picker.value=selected;
+ document.documentElement.lang=selected==="te"?"te-IN":"en-IN";
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node;
+ while((node=walker.nextNode())){
+  const raw=node.nodeValue||"",trimmed=raw.trim();
+  if(!trimmed)continue;
+  if(node.__adminEnglishText===undefined)node.__adminEnglishText=trimmed;
+  const translated=selected==="te"?(translations[node.__adminEnglishText]||node.__adminEnglishText):node.__adminEnglishText;
+  if(translated!==trimmed)node.nodeValue=raw.replace(trimmed,translated);
+ }
+ root.querySelectorAll("[placeholder],[aria-label],[title]").forEach(element=>{
+  for(const attribute of ["placeholder","aria-label","title"]){
+   if(!element.hasAttribute(attribute))continue;
+   const key="__adminEnglish_"+attribute;
+   if(element[key]===undefined)element[key]=element.getAttribute(attribute);
+   const original=element[key];
+   const translated=selected==="te"?(translations[original]||original):original;
+   if(element.getAttribute(attribute)!==translated)element.setAttribute(attribute,translated);
+  }
+ });
+}
 function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
@@ -148,7 +173,7 @@ function shell() {
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><label class="admin-theme-control"><span class="sr-only">Owner workspace theme</span><select class="theme-select" id="admin-theme-select" aria-label="Choose owner workspace theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><label class="admin-theme-control"><span class="sr-only">Owner workspace theme</span><select class="theme-select" id="admin-theme-select" aria-label="Choose owner workspace theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label><label class="admin-language-control"><span class="sr-only">Owner workspace language</span><select class="theme-select" id="admin-language-select" aria-label="Choose owner workspace language"><option value="en">English</option><option value="te">తెలుగు</option></select></label><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
     </div>
@@ -184,6 +209,9 @@ function shell() {
   };
   applyTheme(localStorage.getItem("sri-hash-admin-theme")||"forest");
   themeSelect?.addEventListener("change",event=>applyTheme(event.target.value));
+  const languageSelect=$("#admin-language-select");
+  applyAdminLanguage();
+  languageSelect?.addEventListener("change",event=>{localStorage.setItem("sri-hash-admin-language",event.target.value==="te"?"te":"en");applyAdminLanguage();});
 }
 async function loadData() {
   const [dashboard, profile, products, services, locations] = await Promise.all([
@@ -1565,6 +1593,7 @@ async function renderPage() {
     content.innerHTML=`<div class="notice warning">${esc(error.message)}</div><button class="secondary-btn" id="retry-page">Try again</button>`;
     $("#retry-page").addEventListener("click",renderPage);
   }
+  applyAdminLanguage();
 }
 async function logout() {
   try { await api("admin/logout",{method:"POST",body:"{}"}); } catch {}
