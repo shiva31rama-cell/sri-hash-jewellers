@@ -262,19 +262,26 @@ function renderDashboard() {
 }
 function renderProducts() {
   return `
-    ${pageHeader("CATALOGUE MANAGEMENT","Jewellery catalogue","Add, edit, publish or hide designs. Product photos are uploaded to your private media bucket.")}
-    <section class="panel editor-panel"><h2 id="product-editor-title">Add a design</h2><form id="product-form" class="form-grid">
-      <input type="hidden" name="id">
-      <label class="field"><span>Design name *</span><input name="name" required maxlength="120" placeholder="e.g. Temple necklace set"></label>
-      <label class="field"><span>Category *</span><input name="category" required maxlength="60" placeholder="e.g. Necklaces"></label>
-      <label class="field span-two"><span>Description</span><textarea name="description" maxlength="800" placeholder="Describe this reference design…"></textarea></label>
-      <label class="field"><span>Product photo</span><select name="imageId" id="product-image"><option value="">No photo selected</option></select><small class="field-help">Upload photos in Media library first.</small></label>
-      <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
-      <label class="checkline span-two"><input name="published" type="checkbox" checked> Visible on the customer website</label>
-      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save design</button><button class="secondary-btn" id="reset-product" type="button">Clear form</button></div>
-    </form></section>
-    <section class="panel"><div class="panel-head"><h2>All designs</h2><small>${state.products.length} records</small></div><div class="panel-body"><div class="item-list">${state.products.map(item => `
-      <div class="list-item"><div class="item-main">${item.imageUrl ? `<img class="item-thumb" src="${esc(item.imageUrl)}" alt="">` : '<div class="item-thumb">SH</div>'}<div><div class="item-title">${esc(item.name)}</div><div class="item-meta">${esc(item.category)} · ${item.published?"Published":"Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-product="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-product="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state">No designs yet.</div>'}</div></div></section>`;
+    ${pageHeader("STOREFRONT / CATALOGUE","Jewellery catalogue","Create polished product cards for the customer website. Add the design details, select or upload a photograph, then preview its publication status.")}
+    <section class="panel editor-panel product-editor-panel">
+      <div class="panel-head"><div><span class="dashboard-kicker">DESIGN EDITOR</span><h2 id="product-editor-title">Add a jewellery design</h2><small>Fields marked * are required.</small></div><span class="pill">PUBLIC CATALOGUE</span></div>
+      <div class="panel-body"><form id="product-form" class="form-grid">
+        <input type="hidden" name="id">
+        <label class="field"><span>Design name *</span><input name="name" required maxlength="120" placeholder="e.g. Antique temple necklace"></label>
+        <label class="field"><span>Category *</span><input name="category" required maxlength="60" list="product-category-suggestions" placeholder="e.g. Necklaces"><datalist id="product-category-suggestions"><option value="Necklaces"><option value="Chains"><option value="Rings"><option value="Bangles"><option value="Earrings"><option value="Pendants"><option value="Bridal sets"></datalist></label>
+        <label class="field span-two"><span>Customer-facing description</span><textarea name="description" maxlength="800" rows="3" placeholder="Describe the design style, visible details and what customers should ask about. Avoid unverified price or stock claims."></textarea><small class="field-help">This description is shown on the public design details view.</small></label>
+        <div class="product-image-workflow span-two">
+          <div class="product-image-select"><label class="field"><span>Choose a photo from Media library</span><select name="imageId" id="product-image"><option value="">No photo selected</option></select></label><small class="field-help">Only active public images can be used in the customer catalogue.</small></div>
+          <div class="product-photo-upload"><label class="field"><span>Or upload a new photo here</span><input id="product-photo-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif"><small class="field-help">One image · JPG, PNG, WEBP or AVIF · up to 8 MB.</small></label><div class="product-upload-status" id="product-photo-status" role="status" aria-live="polite">Choose an existing image or upload a new one.</div></div>
+          <div class="product-image-preview" id="product-image-preview"><div class="product-image-placeholder">PHOTO PREVIEW</div></div>
+        </div>
+        <label class="field"><span>Display order</span><input name="sortOrder" type="number" min="0" step="1" value="0"><small class="field-help">Lower numbers appear earlier.</small></label>
+        <label class="checkline product-publish-check"><input name="published" type="checkbox" checked> Publish this design on the customer website</label>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save design</button><button class="secondary-btn" id="reset-product" type="button">Clear form</button><span class="form-inline-status" id="product-save-status" role="status" aria-live="polite"></span></div>
+      </form></div>
+    </section>
+    <section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">PUBLISHED CONTENT</span><h2>All catalogue designs</h2></div><small>${state.products.length} records</small></div><div class="panel-body"><div class="item-list">${state.products.map(item => `
+      <div class="list-item product-admin-row"><div class="item-main">${item.imageUrl ? `<img class="item-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy">` : '<div class="item-thumb">SH</div>'}<div><div class="item-title">${esc(item.name)}</div><div class="item-meta">${esc(item.category)} · ${item.published?"Published":"Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-product="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-product="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state"><strong>No designs yet</strong>Add your first design using the editor above.</div>'}</div></div></section>`;
 }
 async function refreshMedia() {
   const result = await api("admin/media");
@@ -287,36 +294,88 @@ async function refreshMedia() {
   }
 }
 function bindProductForm() {
-  const form = $("#product-form");
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(form).entries());
-    values.published = form.elements.published.checked;
-    values.sortOrder = Number(values.sortOrder || 0);
-    try {
-      if (values.id) await api(`admin/products/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});
-      else await api("admin/products",{method:"POST",body:JSON.stringify(values)});
-      await loadData(); await refreshMedia(); navigate("products"); notify("Catalogue saved.");
-    } catch(error){ notify(error.message); }
+  const form=$("#product-form");
+  const select=$("#product-image");
+  const previewHost=$("#product-image-preview");
+  const uploadInput=$("#product-photo-upload");
+  const uploadStatus=$("#product-photo-status");
+  const saveStatus=$("#product-save-status");
+  const showSelectedPhoto=()=>{
+    const selected=state.media.find(media=>media.id===select?.value);
+    if(!previewHost)return;
+    previewHost.innerHTML=selected
+      ? '<img src="'+esc(selected.url||('/api/media/'+selected.id))+'" alt="Selected product photo preview"><span>SELECTED PHOTO</span>'
+      : '<div class="product-image-placeholder">PHOTO PREVIEW</div>';
+  };
+  select?.addEventListener("change",showSelectedPhoto);
+  uploadInput?.addEventListener("change",async()=>{
+    const file=uploadInput.files?.[0];
+    if(!file)return;
+    if(!["image/jpeg","image/png","image/webp","image/avif"].includes(file.type)){
+      uploadStatus.textContent="Choose a JPG, PNG, WEBP or AVIF image.";uploadInput.value="";return;
+    }
+    if(file.size>8*1024*1024){
+      uploadStatus.textContent="The selected image is larger than 8 MB.";uploadInput.value="";return;
+    }
+    uploadInput.disabled=true;uploadStatus.textContent="Optimizing and uploading image…";
+    try{
+      const payload=await prepareMediaUpload([file]);
+      const result=await api("admin/media",{method:"POST",body:payload});
+      const created=result.media?.[0];
+      if(!created?.id)throw new Error("The upload finished without returning a media ID.");
+      await refreshMedia();
+      select.value=created.id;
+      showSelectedPhoto();
+      uploadStatus.textContent="Uploaded and selected: "+(created.fileName||file.name);
+      notify("Product photograph uploaded and selected.");
+    }catch(error){uploadStatus.textContent=error.message;notify(error.message);}
+    finally{uploadInput.disabled=false;}
   });
-  $("#reset-product").addEventListener("click", () => { form.reset(); form.elements.id.value=""; $("#product-editor-title").textContent="Add a design"; });
-  root.querySelectorAll("[data-edit-product]").forEach(button => button.addEventListener("click", () => {
-    const item = state.products.find(row => row.id === button.dataset.editProduct);
-    if (!item) return;
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(form).entries());
+    values.published=form.elements.published.checked;
+    values.sortOrder=Number(values.sortOrder||0);
+    const submit=form.querySelector('button[type="submit"]');
+    submit.disabled=true;submit.textContent=values.id?"Saving changes…":"Publishing design…";
+    if(saveStatus)saveStatus.textContent="Saving catalogue record…";
+    try{
+      if(values.id)await api(`admin/products/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});
+      else await api("admin/products",{method:"POST",body:JSON.stringify(values)});
+      const latest=await api("admin/products");state.products=latest.products||[];
+      notify("Catalogue design saved.");
+      navigate("products");
+    }catch(error){if(saveStatus)saveStatus.textContent=error.message;notify(error.message);}
+    finally{if(submit.isConnected){submit.disabled=false;submit.textContent="Save design";}}
+  });
+  $("#reset-product").addEventListener("click",()=>{
+    form.reset();form.elements.id.value="";$("#product-editor-title").textContent="Add a jewellery design";
+    if(uploadInput)uploadInput.value="";
+    if(uploadStatus)uploadStatus.textContent="Choose an existing image or upload a new one.";
+    if(saveStatus)saveStatus.textContent="";
+    showSelectedPhoto();
+  });
+  root.querySelectorAll("[data-edit-product]").forEach(button=>button.addEventListener("click",()=>{
+    const item=state.products.find(row=>row.id===button.dataset.editProduct);if(!item)return;
     form.elements.id.value=item.id;form.elements.name.value=item.name;form.elements.category.value=item.category;
     form.elements.description.value=item.description;form.elements.sortOrder.value=item.sortOrder;
-    form.elements.published.checked=item.published;form.elements.imageId.value=item.imageId || "";
-    $("#product-editor-title").textContent="Edit design";
-    form.scrollIntoView({behavior:"smooth",block:"center"});
+    form.elements.published.checked=item.published;form.elements.imageId.value=item.imageId||"";
+    $("#product-editor-title").textContent="Edit jewellery design";
+    if(uploadStatus)uploadStatus.textContent="Replace the selected photo or keep the current one.";
+    showSelectedPhoto();form.scrollIntoView({behavior:"smooth",block:"center"});
   }));
-  root.querySelectorAll("[data-delete-product]").forEach(button => button.addEventListener("click", async () => {
+  root.querySelectorAll("[data-delete-product]").forEach(button=>button.addEventListener("click",async()=>{
     const item=state.products.find(row=>row.id===button.dataset.deleteProduct);
-    if(!item || !confirm(`Delete “${item.name}” from the catalogue?`)) return;
+    if(!item||!confirm(`Delete “${item.name}” from the catalogue? Its uploaded photo will remain in Media library.`))return;
     const original=button.textContent;button.disabled=true;button.textContent="Deleting…";
-    try {await api(`admin/products/${encodeURIComponent(item.id)}`,{method:"DELETE"});await loadData();navigate("products");notify("Design deleted.");}
-    catch(error){notify(error.message);}
+    try{
+      await api(`admin/products/${encodeURIComponent(item.id)}`,{method:"DELETE"});
+      const latest=await api("admin/products");state.products=latest.products||[];
+      navigate("products");notify("Design removed from the catalogue.");
+    }catch(error){notify(error.message);}
     finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
+  showSelectedPhoto();
 }
 function renderServices() {
   return `
