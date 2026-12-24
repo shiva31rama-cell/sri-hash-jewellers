@@ -818,6 +818,7 @@ function renderSettings() {
         ${assets.map(([id,file,label])=>`<input type="hidden" name="${id}" value="${esc(p[id]||"")}"><label class="field"><span>${esc(label)}</span><input type="file" name="${file}" accept="image/jpeg,image/png,image/webp,image/avif" data-brand-file="${file}"><small class="field-help" data-brand-file-status="${file}">${p[id]?"Current image is saved. Choose a file to replace it.":"No image selected yet."}</small>${p[id]?`<img class="profile-asset-preview" src="/api/media/${encodeURIComponent(p[id])}" alt="Current ${esc(label)} preview" loading="lazy">`:""}<img class="profile-asset-preview" data-selected-preview="${file}" alt="Selected ${esc(label.toLowerCase())} preview" hidden></label>`).join("")}
         <label class="field"><span>Primary brand colour</span><input name="brandPrimaryColor" type="color" value="${esc(p.brandPrimaryColor||"#233b32")}"></label>
         <label class="field"><span>Accent brand colour</span><input name="brandAccentColor" type="color" value="${esc(p.brandAccentColor||"#b79a62")}"></label>
+        <div class="brand-palette-preview span-two" id="brand-palette-preview"><div class="brand-palette-swatches"><span data-primary-swatch></span><span data-accent-swatch></span></div><div><strong>SRI HASH · Brand palette</strong><small>Preview the colours used for the public brand highlights and new bill templates.</small></div></div>
         <div class="notice span-two">The logo, favicon and social-sharing image are selected independently. For best results use a transparent PNG/WebP logo, a square favicon and a 1200 × 630 social-sharing image.</div>
       </div></section>
       <section class="panel editor-panel span-two"><div class="panel-head"><div><span class="dashboard-kicker">01 · CUSTOMER-FACING BRAND</span><h2>Business identity & contact</h2><small>These details are visible to customers on the public website.</small></div></div><div class="panel-body"><div class="form-grid">
@@ -843,6 +844,20 @@ function bindSettingsForm() {
   const form=$("#settings-form");
   const status=$("#settings-status");
   const saveButton=form.querySelector("button[type=submit]");
+  const palettePreview=$("#brand-palette-preview");
+  const updatePalettePreview=()=>{
+    const primary=form.elements.brandPrimaryColor?.value||"#233b32";
+    const accent=form.elements.brandAccentColor?.value||"#b79a62";
+    if(palettePreview){
+      palettePreview.style.setProperty("--preview-primary",primary);
+      palettePreview.style.setProperty("--preview-accent",accent);
+      palettePreview.querySelector("[data-primary-swatch]").style.background=primary;
+      palettePreview.querySelector("[data-accent-swatch]").style.background=accent;
+    }
+  };
+  form.elements.brandPrimaryColor?.addEventListener("input",updatePalettePreview);
+  form.elements.brandAccentColor?.addEventListener("input",updatePalettePreview);
+  updatePalettePreview();
   const assetFields=[
     ["brandLogoMediaId","brandLogoFile","Main website logo"],
     ["brandLogoDarkMediaId","brandLogoDarkFile","Dark-background logo"],
