@@ -654,7 +654,7 @@ function renderCustomOrders() {
       <label class="field"><span>Public display label</span><input name="customerDisplayName" maxlength="100" value="Customer" placeholder="e.g. Customer from Bhimavaram"></label>
       <label class="field"><span>Design / custom work title</span><input name="designTitle" maxlength="160" required></label>
       <label class="field"><span>Order status</span><select name="status"><option value="enquiry">Enquiry</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
-      <div class="workflow-group-heading span-two"><span>02</span><div><strong>Design media</strong><small>Attach an approved public photo or video. Upload media in the Media library first.</small></div></div>
+      <div class="workflow-group-heading span-two"><span>02</span><div><strong>Design media</strong><small>Select public media or upload a cleared photo/video directly in this form after customer permission is confirmed.</small></div></div>
       <div class="custom-media-workflow span-two">
         <div class="custom-media-column">
           <label class="field"><span>Customer photo / design image</span><select name="imageMediaId" id="custom-order-image"><option value="">No image selected</option>${imageOptions}</select></label>
