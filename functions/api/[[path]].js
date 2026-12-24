@@ -401,7 +401,7 @@ async function handleRequest({ request, env }) {
   }
 
   if (path === "admin/setup" && method === "POST") {
-    if (!env.ADMIN_SETUP_TOKEN || !env.SESSION_SECRET) return fail("Admin setup secrets are not configured in Cloudflare.", 503, "SETUP_NOT_CONFIGURED");
+    if (!env.ADMIN_SETUP_TOKEN || !env.SESSION_SECRET || !env.PASSWORD_PEPPER) return fail("Admin setup secrets are not configured in Cloudflare.", 503, "SETUP_NOT_CONFIGURED");
     const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM admins").first();
     if (Number(count?.n || 0) > 0) return fail("Initial admin setup has already been completed.", 409, "ALREADY_SETUP");
     const data = await readJson(request, 4_000);
@@ -411,7 +411,7 @@ async function handleRequest({ request, env }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonBodyError("Enter a valid admin email.");
     if (password.length < 12 || password.length > 128) return jsonBodyError("Use an admin password with at least 12 characters.");
     const id = newId("adm");
-    const credentials = await hashPassword(password);
+    const credentials = await hashPassword(password, undefined, env.PASSWORD_PEPPER);
     await env.DB.prepare(
       "INSERT INTO admins(id, email, password_hash, password_salt, active, created_at) VALUES(?, ?, ?, ?, 1, ?)"
     ).bind(id, email, credentials.hash, credentials.salt, nowIso()).run();
@@ -420,14 +420,14 @@ async function handleRequest({ request, env }) {
   }
 
   if (path === "admin/login" && method === "POST") {
-    if (!env.SESSION_SECRET) return fail("Admin authentication is not configured.", 503, "AUTH_NOT_CONFIGURED");
+    if (!env.SESSION_SECRET || !env.PASSWORD_PEPPER) return fail("Admin authentication secrets are not configured.", 503, "AUTH_NOT_CONFIGURED");
     const limit = await checkLoginRate(env, request);
     if (limit.blocked) return fail("Too many attempts. Wait 15 minutes before trying again.", 429, "RATE_LIMITED");
     const data = await readJson(request, 4_000);
     const email = text(data.email, 120).toLowerCase();
     const password = String(data.password || "");
     const admin = await env.DB.prepare("SELECT id, email, password_hash, password_salt, active FROM admins WHERE email=? LIMIT 1").bind(email).first();
-    const matched = Boolean(admin && admin.active && await verifyPassword(password, admin.password_salt, admin.password_hash));
+    const matched = Boolean(admin && admin.active && await verifyPassword(password, admin.password_salt, admin.password_hash, env.PASSWORD_PEPPER));
     await saveLoginAttempt(env, limit.ipHash, matched);
     if (!matched) return fail("Email or password is incorrect.", 401, "INVALID_CREDENTIALS");
     await env.DB.prepare("UPDATE admins SET last_login_at=? WHERE id=?").bind(nowIso(), admin.id).run();
