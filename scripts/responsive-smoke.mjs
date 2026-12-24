@@ -71,6 +71,16 @@ function fixtureFor(url, method) {
     {metal:"platinum",spotPrice:3100,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
     {metal:"palladium",spotPrice:2800,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:false}
   ], configured: false, provider: "GoldAPI.dev" };
+  if (url.pathname === "/api/admin/business/customers") return { customers: [
+    {id:"qa-customer-1",customerCode:"CUS-QA-1",name:"Responsive Test Customer",phone:"9876543210",createdAt:"2026-12-24T10:00:00.000Z"}
+  ] };
+  if (url.pathname === "/api/admin/business/inventory") return { items: [
+    {id:"qa-stock-1",sku:"QA-RING-001",name:"Responsive Test Ring",category:"Rings",metalType:"gold",grossWeight:2.5,stoneWeight:0,netWeight:2.5,purityPpt:916,unitSalePrice:12500,stockQuantity:4,reorderLevel:1,status:"active"}
+  ] };
+  if (url.pathname === "/api/admin/business/suppliers") return { suppliers: [] };
+  if (url.pathname === "/api/admin/business/purchases") return { purchases: [] };
+  if (url.pathname === "/api/admin/business/sales") return { sales: [] };
+  if (url.pathname === "/api/admin/business/expenses") return { expenses: [] };
   if (url.pathname === "/api/admin/media") return { media: [] };
   if (url.pathname === "/api/admin/media/usage") return {
     mediaCount:0,activeCount:0,trashCount:0,thumbnailCount:0,trackedBytes:0,activeBytes:0,trashBytes:0,
@@ -240,6 +250,13 @@ async function testAdmin(browser) {
   await page.locator("#page-content .page-head h1").waitFor();
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
+  await page.locator(".mobile-admin-nav").getByRole("button", { name: "POS & sales" }).click();
+  await page.locator("#biz-pos-form").waitFor();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 1);
+  await page.locator("#biz-pos-add-line").click();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 2, "POS must allow adding a second invoice item on mobile.");
+  await page.locator("#biz-pos-lines [data-pos-line]").nth(1).locator("[data-pos-remove]").click();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 1, "POS must allow removing an invoice item.");
   const visibleLabels = await page.locator(".mobile-admin-nav button").allTextContents();
   assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Inventory", "POS & sales", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
