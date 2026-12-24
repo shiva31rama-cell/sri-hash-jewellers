@@ -52,6 +52,11 @@ function audit(env, admin, action, entityType, entityId, details = {}) {
     "INSERT INTO business_audit_log(id,actor_admin_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)"
   ).bind(newId("aud"), admin?.id || "", action, entityType, entityId, JSON.stringify(details), nowIso());
 }
+function conditionalAudit(env, admin, action, entityType, entityId, details = {}) {
+  return env.DB.prepare(
+    "INSERT INTO business_audit_log(id,actor_admin_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,?,?,?,?,? WHERE changes()>0"
+  ).bind(newId("aud"), admin?.id || "", action, entityType, entityId, JSON.stringify(details), nowIso());
+}
 function customerView(row) {
   return {id:row.id,customerCode:row.customer_code,name:row.full_name,phone:row.phone,email:row.email,address:row.address,notes:row.notes,dateOfBirth:row.date_of_birth,anniversaryDate:row.anniversary_date,loyaltyPoints:Number(row.loyalty_points||0),status:row.status,createdAt:row.created_at};
 }
@@ -410,7 +415,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
       env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND status='active' AND on_hand_mg+?>=0").bind(delta,now,id,delta),
       env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?, ?,?,'manual_adjustment',?,?,?,? WHERE changes()>0")
         .bind(newId("mtm"),id,kind,delta,id,reason,admin?.id||"",now),
-      audit(env,admin,"metal_stock.adjusted","metal_account",id,{direction,weightMg:weight,reason})
+      conditionalAudit(env,admin,"metal_stock.adjusted","metal_account",id,{direction,weightMg:weight,reason})
     ]);
     if(!results?.[0]?.meta?.changes)return fail("Metal stock account not found or balance would become negative.",409,"INSUFFICIENT_METAL_STOCK");
     return json({ok:true});
@@ -454,7 +459,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
         .bind(id,jobNumber,karigarId,accountId,description,issued,making,due,text(input.notes,800),now,now),
       env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'karigar_issue',?,'karigar_job',?,?,?,? WHERE EXISTS(SELECT 1 FROM business_karigar_jobs WHERE id=?)")
         .bind(newId("mtm"),accountId,-issued,id,"Issued to karigar job "+jobNumber,admin?.id||"",now,id),
-      audit(env,admin,"karigar_job.created","karigar_job",id,{jobNumber,issuedMg:issued})
+      conditionalAudit(env,admin,"karigar_job.created","karigar_job",id,{jobNumber,issuedMg:issued})
     ]);
     if(!results?.[0]?.meta?.changes)return fail("Metal stock changed before the issue could be saved. Refresh and retry.",409,"INSUFFICIENT_METAL_STOCK");
     if(!results?.[1]?.meta?.changes)return fail("Job was not created because the metal-stock issue could not be committed.",409,"JOB_NOT_CREATED");
@@ -472,11 +477,12 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(totalReturned+totalWastage>Number(job.metal_issued_mg))return fail("Returned weight plus recorded wastage cannot exceed the issued weight.",400,"INVALID_METAL_RECONCILIATION");
     if(status==="completed"&&totalReturned+totalWastage!==Number(job.metal_issued_mg))return fail("To complete the job, cumulative returned weight plus cumulative wastage must equal issued weight.",400,"METAL_RECONCILIATION_REQUIRED");
     const now=nowIso();
+    const reconciliationOperator=status==="completed"?"=":"<=";
     const results=await env.DB.batch([
-      env.DB.prepare("UPDATE business_karigar_jobs SET metal_returned_mg=metal_returned_mg+?,wastage_mg=wastage_mg+?,status=?,updated_at=? WHERE id=? AND status IN ('assigned','in_progress','returned') AND metal_returned_mg+?+wastage_mg+?<=metal_issued_mg").bind(returned,wastage,status,now,id,returned,wastage),
+      env.DB.prepare("UPDATE business_karigar_jobs SET metal_returned_mg=metal_returned_mg+?,wastage_mg=wastage_mg+?,status=?,updated_at=? WHERE id=? AND status IN ('assigned','in_progress','returned') AND metal_returned_mg+?+wastage_mg+?"+reconciliationOperator+"metal_issued_mg").bind(returned,wastage,status,now,id,returned,wastage),
       env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND changes()>0").bind(returned,now,job.metal_account_id),
       env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'karigar_return',?,'karigar_job',?,?,?,? WHERE changes()>0").bind(newId("mtm"),job.metal_account_id,returned,id,"Returned from job "+job.job_number,admin?.id||"",now),
-      audit(env,admin,"karigar_job.metal_returned","karigar_job",id,{returnedMg:returned,wastageMg:totalWastage,status})
+      conditionalAudit(env,admin,"karigar_job.metal_returned","karigar_job",id,{returnedMg:returned,wastageMg:totalWastage,status})
     ]);
     if(!results?.[0]?.meta?.changes)return fail("Return was not saved. Check job status and remaining issued weight.",409,"INVALID_METAL_RETURN");
     return json({ok:true});
