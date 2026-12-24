@@ -211,8 +211,14 @@ async function testCustomer(browser) {
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
-    if (width <= 740) await page.locator("#mobile-quick-nav a[href='#home']").click();
-    else await page.locator("#main-nav a[href='#home']").click();
+    if (width <= 740) {
+      await page.locator("#mobile-quick-nav a[href='#home']").click();
+    } else if (width <= 820) {
+      await page.locator(".menu-toggle").click();
+      await page.locator("#main-nav a[href='#home']").click();
+    } else {
+      await page.locator("#main-nav a[href='#home']").click();
+    }
     await page.evaluate(() => window.scrollTo(0, 0));
     const quickLinksDisplay = await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display);
     assert.equal(quickLinksDisplay, "grid", "Customer quick links should remain available at " + width + "px.");
