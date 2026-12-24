@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote } from "../functions/_lib/market-rates.mjs";
+import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote, marketRefreshRetryAfterSeconds } from "../functions/_lib/market-rates.mjs";
 
 const timestamp = "2026-12-24T10:00:00+00:00";
 
@@ -58,4 +58,14 @@ test("a market quote is fresh for 30 minutes and allows small clock skew", () =>
   assert.equal(isFreshMarketQuote("2026-12-24T10:32:00Z",now),true);
   assert.equal(isFreshMarketQuote("2026-12-24T10:33:00Z",now),false);
   assert.equal(isFreshMarketQuote("not-a-time",now),false);
+});
+
+test("the refresh cooldown applies to every attempt and reports Retry-After seconds", () => {
+  const now = Date.parse("2026-12-24T10:10:00Z");
+  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:00:00Z",now),0);
+  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:00:01Z",now),1);
+  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:05:00Z",now),300);
+  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:10:00Z",now),0);
+  assert.equal(marketRefreshRetryAfterSeconds("",now),0);
+  assert.equal(marketRefreshRetryAfterSeconds("invalid",now),0);
 });

@@ -191,8 +191,12 @@ try {
   assert.equal(marketAdmin.status(), 200);
   const marketAdminPayload = await marketAdmin.json();
   assert.equal(marketAdminPayload.provider, "GoldAPI.dev");
+  assert.equal(marketAdminPayload.refresh.lastStatus, "never");
+  assert.equal(marketAdminPayload.refresh.lastAttemptAt, "");
   const marketRefresh = await owner.request.post(BASE_URL + "/api/admin/market-rates/refresh", {data:{}});
   assert.equal(marketRefresh.status(), 503, "Without GOLDAPI_DEV_API_KEY, refresh must fail clearly without saving invented data.");
+  const afterMissingKey = await (await owner.request.get(BASE_URL + "/api/admin/market-rates")).json();
+  assert.equal(afterMissingKey.refresh.lastStatus, "never", "Missing provider configuration must not consume a refresh slot.");
   const saveBusinessRate = await owner.request.put(BASE_URL + "/api/admin/market-rates", {
     data: {metal:"gold",businessRate:10000,businessRateBasis:"selected_purity",publicEnabled:true}
   });

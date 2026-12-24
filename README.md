@@ -109,7 +109,7 @@ The response's `gram` value is used as INR per gram; the provider symbol, curren
 
 ### Refresh and usage limits
 
-The current GoldAPI.dev Free plan documents 100 requests/hour. One refresh uses four provider calls. The Worker enforces a 10-minute cooldown after a successful snapshot, limiting this app's refresh route to at most 24 provider calls/hour. Refresh remains owner-triggered; the website reads cached D1 values rather than calling the provider for each visitor.
+The current GoldAPI.dev Free plan documents 100 requests/hour. One refresh uses four provider calls. A persistent D1 guard atomically claims a refresh slot before any provider call, including failed attempts, and blocks concurrent clicks for 10 minutes. This limits the app to at most 24 provider calls/hour through this route even during provider errors. The admin dashboard shows the last attempt, last success and last error code. Refresh remains owner-triggered; the website reads cached D1 values rather than calling the provider for each visitor.
 
 ### Commercial attribution and limitations
 
@@ -281,6 +281,7 @@ The old public booking and feedback POST routes return HTTP 410. They do not cre
 | `0008_gold_bill_payments.sql` | Normalized payment ledger |
 | `0009_market_rates_custom_orders.sql` | Metal-rate cache/business rates and custom-order/story records |
 | `0010_multi_metal_bills.sql` | Adds a metal type to saved customer bills; existing bills default to gold |
+| `0011_market_refresh_guard.sql` | Adds an atomic D1 refresh guard so failed/concurrent attempts cannot bypass the 10-minute provider cooldown |
 
 Migrations are additive. Do not reset or recreate the existing production D1 database.
 

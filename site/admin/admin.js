@@ -1,6 +1,6 @@
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], customOrders: [], marketRates: [], dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, reviews: [] };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
@@ -417,22 +417,26 @@ function bindGalleryForm() {
 }
 function renderMarketRates() {
   const configured=Boolean(state.marketRatesConfigured);
+  const refresh=state.marketRefresh||{};
+  const fmtTime=value=>value?new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"Not recorded";
+  const refreshCard='<section class="panel market-refresh-status"><div class="panel-head"><h2>Refresh activity</h2><span class="pill">'+esc(nice(refresh.lastStatus||"never"))+'</span></div><div class="panel-body"><div class="market-refresh-meta"><span>Last attempt</span><strong>'+esc(fmtTime(refresh.lastAttemptAt))+'</strong><span>Last successful refresh</span><strong>'+esc(fmtTime(refresh.lastSuccessAt))+'</strong><span>Last error code</span><strong>'+esc(refresh.lastErrorCode||"None")+'</strong></div><small class="field-help">The server enforces one refresh attempt per 10 minutes, including failed provider requests and concurrent clicks.</small></div></section>';
   const cards=state.marketRates.map(rate=>`<article class="panel market-rate-card"><div class="panel-head"><div><h2>${esc(nice(rate.metal))}</h2><small>${esc(rate.source||"GoldAPI.dev spot")}</small></div><span class="pill">${rate.fetchedAt?"Cached":"Not refreshed"}</span></div><div class="panel-body"><div class="market-spot"><span>Market reference · INR / g</span><strong>${rate.spotPrice?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(rate.spotPrice):"—"}</strong><small>Provider timestamp: ${esc(rate.sourceTimestamp||"Not available")}</small><small>Fetched: ${esc(rate.fetchedAt||"Never")}</small></div><label class="field"><span>Business rate · ₹ per gram</span><input type="number" min="0.01" step="0.01" data-business-rate="${esc(rate.metal)}" value="${rate.businessRate??""}" placeholder="Owner-approved rate"></label><label class="field"><span>${rate.metal==="gold"?"Gold business-rate basis":"999 "+nice(rate.metal)+" business-rate basis"}</span><select data-rate-basis="${esc(rate.metal)}"><option value="24k999" ${(rate.businessRateBasis||"24k999")==="24k999"?"selected":""}>${rate.metal==="gold"?"24K / 999 reference":"999 pure-metal reference"}</option><option value="selected_purity" ${rate.businessRateBasis==="selected_purity"?"selected":""}>Already matches selected purity</option></select></label><label class="checkline"><input type="checkbox" data-public-rate="${esc(rate.metal)}" ${rate.publicEnabled?"checked":""}> Show this metal on the customer website</label><small class="field-help">Business rate last updated: ${esc(rate.businessRateUpdatedAt||"Not set")}</small><button class="primary-btn" type="button" data-save-metal="${esc(rate.metal)}">Save ${esc(nice(rate.metal))} settings</button></div></article>`).join("");
   return pageHeader("MARKET DATA","Precious-metal rates","Refresh live spot references, set the shop's own applied rates and choose which metals customers can see.",'<button class="primary-btn" type="button" id="refresh-market-rates">Refresh live rates ↻</button>')+
     (configured?"":'<div class="notice warning">Live rate refresh is not configured. Add GOLDAPI_DEV_API_KEY as a Cloudflare Worker secret. GoldAPI.dev permits commercial use on its Free plan when a visible attribution link appears beside public prices; this storefront displays that link. The Free plan allows 100 provider requests/hour. This application uses four requests per refresh and enforces a 10-minute cooldown (at most 24 calls/hour through this route).</div>')+
     '<div class="notice">Market spot is a reference only. The business rate is the rate the owner chooses to use in billing. A saved bill keeps its original rate snapshot even when market prices change.</div>'+
+    refreshCard+
     '<div class="market-rate-grid">'+(cards||'<div class="blank-state">No rate records are available. Apply the latest database migration first.</div>')+'</div>';
 }
 function bindMarketRates() {
   $("#refresh-market-rates")?.addEventListener("click",async event=>{
     const button=event.currentTarget;button.disabled=true;button.textContent="Refreshing…";
-    try{await api("admin/market-rates/refresh",{method:"POST",body:"{}"});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify("Live metal reference rates refreshed.");}
-    catch(error){notify(error.message);}
+    try{await api("admin/market-rates/refresh",{method:"POST",body:"{}"});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;state.marketRefresh=data.refresh||null;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify("Live metal reference rates refreshed.");}
+    catch(error){try{const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;state.marketRefresh=data.refresh||null;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();}catch{}notify(error.message);}
     finally{button.disabled=false;button.textContent="Refresh live rates ↻";}
   });
   root.querySelectorAll("[data-save-metal]").forEach(button=>button.addEventListener("click",async()=>{
     const metal=button.dataset.saveMetal,rate=$(`[data-business-rate="${metal}"]`)?.value||"",publicEnabled=$(`[data-public-rate="${metal}"]`)?.checked||false,businessRateBasis=$(`[data-rate-basis="${metal}"]`)?.value||"24k999";
-    try{await api("admin/market-rates",{method:"PUT",body:JSON.stringify({metal,businessRate:rate,businessRateBasis,publicEnabled})});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify(nice(metal)+" settings saved.");}
+    try{await api("admin/market-rates",{method:"PUT",body:JSON.stringify({metal,businessRate:rate,businessRateBasis,publicEnabled})});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;state.marketRefresh=data.refresh||null;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify(nice(metal)+" settings saved.");}
     catch(error){notify(error.message);}
   }));
 }
@@ -619,7 +623,7 @@ async function renderPage() {
     if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
-    if(state.page==="market-rates") { const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;content.innerHTML=renderMarketRates();bindMarketRates(); }
+    if(state.page==="market-rates") { const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;state.marketRefresh=data.refresh||null;content.innerHTML=renderMarketRates();bindMarketRates(); }
     if(state.page==="custom-orders") { const [orders,media]=await Promise.all([api("admin/custom-orders"),api("admin/media")]);state.customOrders=orders.orders||[];state.media=media.media||[];content.innerHTML=renderCustomOrders();bindCustomOrders(); }
         if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
     if(state.page==="gold" || state.page==="bills") {

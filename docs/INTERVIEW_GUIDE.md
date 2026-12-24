@@ -70,7 +70,7 @@ The catalogue is a reference collection. It does not prove stock, live price, me
 
 Interview answer:
 
-> “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls GoldAPI.dev's four INR endpoints, validates symbol, currency, per-gram value and timestamp for each metal, then writes the snapshot to D1 only when all four pass. One refresh uses four provider requests, and a 10-minute cooldown keeps the app under its 100-requests/hour Free-plan allowance. The customer page reads cached values and displays provider attribution. The owner separately controls the shop's business rate.”
+> “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls GoldAPI.dev's four INR endpoints, validates symbol, currency, per-gram value and timestamp for each metal, then writes the snapshot to D1 only when all four pass. One refresh uses four provider requests. An atomic D1 refresh guard records every attempt before provider calls, so failed requests and simultaneous owner clicks cannot bypass the 10-minute cooldown. The dashboard shows the last attempt and last successful refresh. The customer page reads cached values and displays provider attribution. The owner separately controls the shop's business rate.”
 
 The provider's Free plan permits commercial display with a visible attribution link. Its Terms say prices are not an official benchmark and are supplied without accuracy or availability warranties; do not describe them as official IBJA/MCX authority prices or a guaranteed shop quotation. The Terms also prohibit redistributing raw or derived data through another API/feed without a separate agreement.
 

@@ -1,7 +1,7 @@
 import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, isSameOrigin, safeEqual } from "../_lib/http.js";
 import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
 import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
-import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote } from "../_lib/market-rates.mjs";
+import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote, marketRefreshRetryAfterSeconds } from "../_lib/market-rates.mjs";
 
 const PROFILE_DEFAULTS = {
   businessName: "SRI HASH Jewellers",
@@ -445,21 +445,44 @@ async function handleRequest({ request, env }) {
     }
 
     if (path === "admin/market-rates" && method === "GET") {
-      const data=await rows(env.DB.prepare("SELECT * FROM metal_rates ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
-      return json({rates:data.map(item=>({metal:item.metal,spotPrice:item.source==="GoldAPI.dev spot"&&item.spot_inr_per_gram!==null&&isFreshMarketQuote(item.source_timestamp)?Number(item.spot_inr_per_gram):null,businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"GoldAPI.dev",configured:Boolean(env.GOLDAPI_DEV_API_KEY),commercialUseEnabled:true,refreshCooldownMinutes:10});
+      const [data,refresh]=await Promise.all([
+        rows(env.DB.prepare("SELECT * FROM metal_rates ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END")),
+        env.DB.prepare("SELECT last_attempt_at,last_success_at,last_status,last_error_code FROM market_refresh_guard WHERE id=1").first()
+      ]);
+      return json({
+        rates:data.map(item=>({metal:item.metal,spotPrice:item.source==="GoldAPI.dev spot"&&item.spot_inr_per_gram!==null&&isFreshMarketQuote(item.source_timestamp)?Number(item.spot_inr_per_gram):null,businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),
+        provider:"GoldAPI.dev",configured:Boolean(env.GOLDAPI_DEV_API_KEY),commercialUseEnabled:true,refreshCooldownMinutes:10,
+        refresh:{lastAttemptAt:refresh?.last_attempt_at||"",lastSuccessAt:refresh?.last_success_at||"",lastStatus:refresh?.last_status||"never",lastErrorCode:refresh?.last_error_code||""}
+      });
     }
     if (path === "admin/market-rates/refresh" && method === "POST") {
       if(!env.GOLDAPI_DEV_API_KEY) return fail("Add the GOLDAPI_DEV_API_KEY secret to enable live market-rate refresh.",503,"MARKET_PROVIDER_NOT_CONFIGURED");
-      const latest=await env.DB.prepare("SELECT MAX(fetched_at) AS latest FROM metal_rates").first();
-      const lastFetchedAt=Date.parse(latest?.latest||"");
+
+      // Claim the refresh slot atomically before any external requests. The guard
+      // applies to failed attempts too, and prevents concurrent owner clicks from
+      // bypassing the 10-minute request budget.
+      const attemptedAt=nowIso();
       const cooldownMs=10*60*1000;
-      if(Number.isFinite(lastFetchedAt)&&Date.now()-lastFetchedAt<cooldownMs) {
-        const retryAfterSeconds=Math.max(1,Math.ceil((cooldownMs-(Date.now()-lastFetchedAt))/1000));
-        return new Response(JSON.stringify({ok:false,error:{code:"MARKET_REFRESH_COOLDOWN",message:"Market rates were refreshed recently. Try again after the 10-minute refresh interval.",retryAfterSeconds}}),{
+      const cutoff=new Date(Date.now()-cooldownMs).toISOString();
+      const claim=await env.DB.prepare(
+        "UPDATE market_refresh_guard SET last_attempt_at=?,last_status='in_progress',last_error_code='',updated_at=? WHERE id=1 AND (last_attempt_at='' OR last_attempt_at<=?)"
+      ).bind(attemptedAt,attemptedAt,cutoff).run();
+
+      if(!claim.meta?.changes) {
+        const guard=await env.DB.prepare("SELECT last_attempt_at FROM market_refresh_guard WHERE id=1").first();
+        const retryAfterSeconds=Math.max(1,marketRefreshRetryAfterSeconds(guard?.last_attempt_at,Date.now(),cooldownMs));
+        return new Response(JSON.stringify({ok:false,error:{code:"MARKET_REFRESH_COOLDOWN",message:"A market-rate refresh was attempted recently. Try again after the 10-minute refresh interval.",retryAfterSeconds}}),{
           status:429,
           headers:{"content-type":"application/json; charset=utf-8","retry-after":String(retryAfterSeconds),"cache-control":"no-store"}
         });
       }
+
+      const recordFailure=async code=>{
+        try {
+          await env.DB.prepare("UPDATE market_refresh_guard SET last_status='failed',last_error_code=?,updated_at=? WHERE id=1")
+            .bind(code,nowIso()).run();
+        } catch {}
+      };
       const symbols={gold:"XAU",silver:"XAG",platinum:"XPT",palladium:"XPD"};
       let quotes;
       try {
@@ -474,20 +497,32 @@ async function handleRequest({ request, env }) {
           if(!response.ok) {
             const error=new Error("GoldAPI.dev returned HTTP "+response.status+".");
             error.providerStatus=response.status;
+            error.retryAfter=response.headers.get("retry-after")||"";
             throw error;
           }
           return normalizeGoldApiQuote(metal,payload);
         }));
       } catch(error) {
-        if(error.providerStatus===429) return fail("GoldAPI.dev hourly request limit was reached. Existing saved rates have not been changed. Retry after the provider's Retry-After interval.",429,"MARKET_PROVIDER_RATE_LIMIT");
+        const errorCode=error.providerStatus===429?"provider_rate_limit":(error.providerStatus===401||error.providerStatus===403?"provider_auth":"provider_unavailable");
+        await recordFailure(errorCode);
+        if(error.providerStatus===429) {
+          const retryAfter=String(Math.max(cooldownMs/1000,Number(error.retryAfter)||0));
+          return new Response(JSON.stringify({ok:false,error:{code:"MARKET_PROVIDER_RATE_LIMIT",message:"GoldAPI.dev hourly request limit was reached. Existing saved rates have not been changed.",retryAfterSeconds:Number(retryAfter)}}),{
+            status:429,
+            headers:{"content-type":"application/json; charset=utf-8","retry-after":retryAfter,"cache-control":"no-store"}
+          });
+        }
         if(error.providerStatus===401||error.providerStatus===403) return fail("GoldAPI.dev rejected the API key or account. Check the key and verify the provider account.",503,"MARKET_PROVIDER_AUTH");
-        return fail("GoldAPI.dev could not return a complete, valid four-metal INR-per-gram snapshot. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_UNAVAILABLE");
+        return fail("GoldAPI.dev could not return a complete, valid four-metal INR-per-gram snapshot. Existing saved rates have not been changed. This failed attempt still starts the 10-minute cooldown.",502,"MARKET_PROVIDER_UNAVAILABLE");
       }
+
       const fetchedAt=nowIso();
       const updates=quotes.map(quote=>env.DB.prepare(
         "UPDATE metal_rates SET spot_inr_per_gram=?,source='GoldAPI.dev spot',source_timestamp=?,fetched_at=?,updated_at=? WHERE metal=?"
       ).bind(quote.pricePerGram,quote.sourceTimestamp,fetchedAt,fetchedAt,quote.metal));
       await env.DB.batch(updates);
+      await env.DB.prepare("UPDATE market_refresh_guard SET last_success_at=?,last_status='success',last_error_code='',updated_at=? WHERE id=1")
+        .bind(fetchedAt,fetchedAt).run();
       return json({ok:true,provider:"GoldAPI.dev",currency:"INR",unit:"g",fetchedAt,rates:quotes,refreshCooldownMinutes:10});
     }
     if (path === "admin/market-rates" && method === "PUT") {

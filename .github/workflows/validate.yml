@@ -58,5 +58,42 @@ jobs:
           for migration in sorted(pathlib.Path("migrations").glob("*.sql")):
               database.executescript(migration.read_text(encoding="utf-8"))
               print(f"Applied {migration}")
-          print("Database schema validation passed.")
+          guard = database.execute(
+              "SELECT last_attempt_at,last_status FROM market_refresh_guard WHERE id=1"
+          ).fetchone()
+          assert guard == ("", "never"), guard
+
+          first_attempt = "2026-12-24T10:00:00.000Z"
+          first_cutoff = "2026-12-24T09:50:00.000Z"
+          claimed = database.execute(
+              """UPDATE market_refresh_guard
+                 SET last_attempt_at=?,last_status='in_progress'
+                 WHERE id=1 AND (last_attempt_at='' OR last_attempt_at<=?)""",
+              (first_attempt, first_cutoff),
+          ).rowcount
+          assert claimed == 1, claimed
+
+          # Even a failed provider call consumes the attempt slot.
+          database.execute(
+              "UPDATE market_refresh_guard SET last_status='failed' WHERE id=1"
+          )
+          concurrent_cutoff = "2026-12-24T09:50:01.000Z"
+          concurrent_claim = database.execute(
+              """UPDATE market_refresh_guard
+                 SET last_attempt_at=?,last_status='in_progress'
+                 WHERE id=1 AND (last_attempt_at='' OR last_attempt_at<=?)""",
+              ("2026-12-24T10:00:01.000Z", concurrent_cutoff),
+          ).rowcount
+          assert concurrent_claim == 0, concurrent_claim
+
+          retry_cutoff = "2026-12-24T10:00:00.000Z"
+          retry_claim = database.execute(
+              """UPDATE market_refresh_guard
+                 SET last_attempt_at=?,last_status='in_progress'
+                 WHERE id=1 AND (last_attempt_at='' OR last_attempt_at<=?)""",
+              ("2026-12-24T10:10:00.000Z", retry_cutoff),
+          ).rowcount
+          assert retry_claim == 1, retry_claim
+
+          print("Database schema and atomic market-refresh guard validation passed.")
           PY

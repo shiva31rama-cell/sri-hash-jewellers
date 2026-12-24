@@ -33,3 +33,14 @@ export function isFreshMarketQuote(value, now = Date.now(), maxAgeMs = 30 * 60 *
   const age = now - timestamp;
   return age >= -2 * 60 * 1000 && age <= maxAgeMs;
 }
+
+export function marketRefreshRetryAfterSeconds(
+  lastAttemptAt,
+  now = Date.now(),
+  cooldownMs = 10 * 60 * 1000
+) {
+  const timestamp = Date.parse(lastAttemptAt || "");
+  if (!Number.isFinite(timestamp) || !Number.isFinite(now) || cooldownMs <= 0) return 0;
+  const remainingMs = timestamp + cooldownMs - now;
+  return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+}
