@@ -378,7 +378,7 @@ Migrations are additive. Never reset the production D1 database to install a new
 
 - Signed HttpOnly owner session.
 - Active admin validation for owner API routes.
-- Password hashing via Web Crypto/PBKDF2 helper.
+- Password hashing via Web Crypto/PBKDF2-HMAC-SHA256 at the Cloudflare Workers production ceiling (100,000 iterations), with a separate HMAC pepper stored as a Worker secret. This is below OWASP's 600,000-iteration PBKDF2-HMAC-SHA256 recommendation; use a long high-entropy owner password, login rate limiting and plan migration to Argon2id-capable or managed identity.
 - Origin validation and input validation.
 - Provider key held in Worker secret.
 - Public APIs exclude private owner registration fields and customer contact data.
@@ -418,7 +418,8 @@ The GitHub integration workflow creates disposable local D1 state and runs Playw
 - [ ] Apply additive migrations 0006–0012 to the correct D1 database.
 - [ ] Verify `DB` binding and `MEDIA` R2 binding to `srihashpictures`.
 - [ ] Set `SESSION_SECRET`.
-- [ ] Set one-time `ADMIN_SETUP_TOKEN`; remove/rotate after owner setup.
+- [ ] Set a separate random `PASSWORD_PEPPER` (at least 32 characters); do not rotate it without forcing owner password resets.
+- [ ] Set one-time `ADMIN_SETUP_TOKEN`; remove after owner setup.
 - [ ] Set `GOLDAPI_DEV_API_KEY` if live market refresh is required.
 - [ ] Test Worker health endpoint.
 - [ ] Test owner login and profile update.
