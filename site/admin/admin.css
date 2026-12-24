@@ -73,19 +73,6 @@
  body.printing-gold .invoice-paper{max-width:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
 }
 
-.google-review-card{margin-bottom:12px}
-.google-review-author{display:flex;align-items:center;gap:9px;min-width:0}
-.google-review-author>div{display:grid;gap:2px}
-.google-review-author small{font-size:8px;color:#8b8078}
-.google-review-avatar{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#eee7dd;flex-shrink:0}
-.google-review-avatar.fallback{display:grid;place-items:center;color:#997346;font:15px Georgia,serif}
-.google-review-media-list{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.google-review-media img{width:90px;height:76px;object-fit:cover;border:1px solid var(--line)}
-.google-review-media>span{display:block;padding:12px;border:1px solid var(--line);font-size:8px;color:#8c6b43}
-.google-review-reply{background:#f5f1eb;border-left:2px solid #c4a16e;padding:10px 12px;margin-top:12px}
-.google-review-reply strong{font-size:8px;color:#8b693e}
-.google-review-reply p{font-size:9px;color:#786e66;margin:5px 0 0}
-
 
 /* Bill layout selection, six-photo strip and accessible theme switch */
 .gold-photo-preview{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
@@ -552,3 +539,83 @@ td { color:#546259; border-color:#eee9df; }
   .gold-side { grid-template-columns:1fr; }
 }
 @media(prefers-reduced-motion:reduce) { .side-nav button,.primary-btn,.secondary-btn,.action-btn,.product-card { transition:none!important; } }
+
+
+/* SRI HASH owner workspace — premium forest / ivory system */
+:root{
+  --ink:#1b2d24;--muted:#738076;--line:#e4e0d6;--paper:#f6f6f0;
+  --white:#fffefa;--gold:#b99a62;--green:#244b38;--red:#a44f45;
+  --shadow:0 18px 48px rgba(18,42,28,.075);
+}
+html,body{background:var(--paper);color:var(--ink)}
+.sidebar{background:linear-gradient(180deg,#10271e 0%,#173629 100%);color:#f2eee4;border-right:1px solid rgba(226,207,165,.16)}
+.side-brand{color:#fff9ed}
+.side-brand strong{color:#fff9ed;letter-spacing:.16em}
+.side-brand small,.side-caption,.nav-group-title{color:#b8c6b8}
+.side-caption{letter-spacing:.16em}
+.side-nav button{color:#d3dbd1;border-radius:8px;transition:background .18s,color .18s}
+.side-nav button:hover{background:rgba(255,255,255,.075);color:#fff}
+.side-nav button.active{background:linear-gradient(90deg,rgba(205,177,119,.22),rgba(205,177,119,.07));box-shadow:inset 3px 0 #d1b77f;color:#fff8e8}
+.side-nav button.active .nav-icon{color:#e2c891}
+.side-bottom{border-top-color:rgba(230,218,191,.18)}
+.side-bottom a,.side-bottom button{color:#d3d9cf}
+.admin-main{background:var(--paper)}
+.topbar{background:rgba(255,254,250,.94);border-color:#e6e1d6;box-shadow:0 5px 22px rgba(22,43,30,.035);backdrop-filter:blur(12px)}
+.topbar-title small{color:#8a958b;letter-spacing:.16em}
+.topbar-title strong{font:500 23px/1.25 var(--serif);color:#1d3529}
+.owner-pill{background:#f1f0e9;border:1px solid #e3dfd4;color:#405347}
+.owner-avatar{background:#254b38;color:#f8eed8}
+.page-head{align-items:flex-end}
+.page-head .eyebrow,.eyebrow{color:#9b7b48;letter-spacing:.18em}
+.page-head h1{font:500 clamp(29px,3vw,39px)/1.12 var(--serif);letter-spacing:-.035em;color:#1d3529}
+.page-head p{color:#758177;max-width:680px;line-height:1.7}
+.panel,.stat-card,.media-card,.review-card{background:#fffefa;border:1px solid #e6e1d6;border-radius:13px;box-shadow:0 10px 30px rgba(23,43,30,.045)}
+.panel-head{border-color:#ece7dd}
+.panel-head h2{font:500 18px/1.3 var(--serif);color:#1d3529}
+.stat-card{padding:19px}
+.stat-label,.stat-foot{color:#7c897e}
+.stat-value{color:#315b43;font:500 29px/1.1 var(--serif)}
+.primary-btn{background:#244b38;border-color:#244b38;color:#fff9ed;border-radius:7px;transition:transform .18s,background .18s}
+.primary-btn:hover{background:#183b2a;border-color:#183b2a;transform:translateY(-1px)}
+.secondary-btn,.action-btn,.theme-toggle{border-radius:7px;border-color:#ded8ca;background:#fffefa;color:#405447;transition:background .18s,border-color .18s,transform .18s}
+.secondary-btn:hover,.action-btn:hover,.theme-toggle:hover{background:#f2eee4;border-color:#c8b58e}
+.action-btn.danger{color:#a34e43;border-color:#e6cfc9;background:#fffaf8}
+.action-btn.danger:hover{background:#f8eae6;border-color:#d9aaa0}
+.field>span{color:#405348;font-weight:650}
+.field input,.field textarea,.field select,.input-small,.select-small{border-radius:7px;border-color:#dedfd5;background:#fffefa;color:#1e3328}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:#b99a62;box-shadow:0 0 0 3px rgba(185,154,98,.12)}
+.checkline{color:#53645a}
+.notice{border-radius:9px}
+.notice.warning{background:#fbf5e8;border-color:#e8d7b5;color:#6c5733}
+.blank-state{color:#7a867b}
+.table-wrap{border:1px solid #e9e4d9;border-radius:9px}
+table thead{background:#f3f1e9}
+td,th{border-color:#ece7dd}
+.item-title{color:#21382c}
+.item-meta{color:#7d897e}
+.item-thumb{border-radius:8px;background:#eeeade}
+.media-card{overflow:hidden}
+.media-card img,.media-card video{border-radius:8px}
+.gold-live-box{background:linear-gradient(135deg,#183b2c,#244d39);border:1px solid rgba(185,154,98,.4);border-radius:12px;color:#fff8e9}
+.gold-live-heading strong{color:#f2dcae}
+.gold-extra-fields-section,.gold-photo-section{border-radius:11px}
+#gold-extra-fields [data-extra-field]{padding:13px;border:1px solid #e7e1d5;border-radius:9px;background:#faf9f4;margin:0 0 10px}
+#gold-extra-fields [data-extra-field] .field textarea{min-height:84px}
+.gold-photo-thumb{border-radius:9px;overflow:hidden}
+.gold-bill-preview{border-radius:12px;border-color:#e1dacb;background:#f0eee6}
+.invoice-paper{border-radius:5px;border:1px solid #e7e0d3}
+.invoice-toolbar{align-items:center;flex-wrap:wrap}
+.topbar-logout{border-radius:7px;background:#fffefa;border-color:#e3d9c5;color:#38513f}
+.topbar-logout:hover{background:#f1eadb;border-color:#b99a62}
+.admin-toast{border-radius:8px;background:#183b2c;border:1px solid rgba(221,199,154,.3)}
+@media(max-width:740px){
+  .topbar{background:rgba(255,254,250,.97)}
+  .topbar-title strong{font-size:19px}
+  .page-head h1{font-size:30px}
+  .panel,.stat-card{border-radius:11px}
+  .topbar-right{gap:6px}
+  .topbar-logout{padding:8px 10px}
+}
+:root[data-theme="dark"] .sidebar{background:linear-gradient(180deg,#0d1c16,#14281f)}
+:root[data-theme="dark"] .panel,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .topbar{border-color:#494b40}
+:root[data-theme="dark"] #gold-extra-fields [data-extra-field]{background:#24251f;border-color:#494b40}
