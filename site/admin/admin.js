@@ -52,12 +52,12 @@ const state = { page: "dashboard", admin: null, profile: null, products: [], ser
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
-  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],["business-reports","Business reports","chart"],
+  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],["business-reports","Business reports","chart"],["exchanges","Old-gold exchange","gem"],["accounts","Accounts & cash","chart"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
-const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
+const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","exchanges","accounts","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -131,7 +131,7 @@ function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
-    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","metal-stock","purchases","pos","expenses","karigars","jobs","repairs"]],
+    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","metal-stock","purchases","pos","exchanges","expenses","karigars","jobs","repairs","accounts"]],
     ["BILLING",["market-rates","gold","bills"]],
     ["BUSINESS & INSIGHTS",["business-reports","media","analytics","settings"]]
   ];
@@ -1222,6 +1222,112 @@ function bindRepairs(){
 }
 
 
+
+async function loadExchanges(){
+ const [customers,accounts,exchanges]=await Promise.all([
+  api("admin/business/customers"),api("admin/business/metal-stock"),api("admin/business/exchanges")
+ ]);
+ state.customers=customers.customers||[];
+ state.metalAccounts=accounts.accounts||[];
+ state.exchanges=exchanges.exchanges||[];
+}
+function exchangeGramsToMg(value){
+ const raw=String(value??"0").trim();
+ if(!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw))return null;
+ const [whole,fraction=""]=raw.split(".");
+ return Number(whole)*1000+Number((fraction+"000").slice(0,3));
+}
+function exchangeRupeesToPaise(value){
+ const raw=String(value??"0").trim();
+ if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw))return null;
+ const [whole,fraction=""]=raw.split(".");
+ return Number(whole)*100+Number((fraction+"00").slice(0,2));
+}
+function renderExchanges(){
+ const accounts=state.metalAccounts||[];
+ return pageHeader("BUSINESS OPERATIONS / EXCHANGE","Old-gold exchange","Record customer-approved old jewellery valuation. The selected purity-specific fine-metal account receives the net metal weight, while the customer ledger receives the calculated exchange credit.")+
+ '<div class="notice warning">Confirm the customer’s consent, metal test and weight before saving. The calculated value is a valuation record, not a cash payment. Physical received weight is added to a purity-matched metal account.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">EXCHANGE RECEIPT</span><h2>Register old jewellery</h2><small>Valuation is calculated again on the server before posting.</small></div></div><div class="panel-body"><form id="biz-exchange-form" class="form-grid">'+
+ '<label class="field"><span>Customer *</span><select name="customerId" required><option value="">Select customer</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.phone||x.customerCode)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Fine-metal account *</span><select name="metalAccountId" id="biz-exchange-account" required><option value="">Select matching purity account</option>'+accounts.map(x=>'<option value="'+esc(x.id)+'" data-metal="'+esc(x.metal_type)+'" data-purity="'+esc(x.purity_ppt)+'">'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt · '+Number(x.onHandGrams||0).toFixed(3)+' g available</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Metal type</span><input name="metalType" id="biz-exchange-metal" readonly required></label><label class="field"><span>Purity (ppt)</span><input name="purityPpt" id="biz-exchange-purity" type="number" min="1" max="1000" readonly required></label>'+
+ '<label class="field"><span>Gross weight (g) *</span><input name="grossWeight" id="biz-exchange-gross" type="number" min="0.001" step="0.001" required></label>'+
+ '<label class="field"><span>Stone / non-metal weight (g)</span><input name="stoneWeight" id="biz-exchange-stone" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field"><span>Rate per gram (₹) *</span><input name="ratePerGram" id="biz-exchange-rate" type="number" min="0.01" step="0.01" required></label>'+
+ '<label class="field"><span>Deductions (₹)</span><input name="deductions" id="biz-exchange-deductions" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field span-two"><span>Item description / testing details *</span><textarea name="itemDescription" rows="2" maxlength="400" required placeholder="Old gold chain, testing result, visible condition…"></textarea></label>'+
+ '<div class="exchange-preview span-two" id="biz-exchange-preview" aria-live="polite"><span>Valuation preview</span><strong>Enter weight, purity-matched account and rate</strong><small>Server-side calculation is authoritative.</small></div>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="800"></textarea></label>'+
+ '<label class="checkbox-field span-two"><input type="checkbox" name="customerApproved" required><span>Customer approval confirmed for this exchange valuation and metal receipt.</span></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(state.customers.length&&accounts.length?"":"disabled")+'>Confirm exchange & update records</button><span id="biz-exchange-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">EXCHANGE REGISTER</span><h2>Recent exchange receipts</h2></div><small>'+state.exchanges.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Customer</th><th>Metal / purity</th><th>Net weight</th><th>Fine weight</th><th>Rate / g</th><th>Final credit</th><th>Date</th></tr></thead><tbody>'+
+ (state.exchanges.length?state.exchanges.map(x=>'<tr><td><strong>'+esc(x.exchange_number)+'</strong><div class="table-sub">'+esc(x.item_description)+'</div></td><td>'+esc(x.customer_name_snapshot)+'</td><td>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</td><td>'+Number(x.netWeightGrams||0).toFixed(3)+' g</td><td>'+Number(x.fineWeightGrams||0).toFixed(3)+' g</td><td>'+businessMoney(x.ratePerGram)+'</td><td><strong>'+businessMoney(x.finalValue)+'</strong></td><td>'+businessDate(x.created_at)+'</td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No exchange receipts recorded.</div></td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindExchanges(){
+ const form=$("#biz-exchange-form"),status=$("#biz-exchange-status"),account=$("#biz-exchange-account");
+ const fields=["#biz-exchange-gross","#biz-exchange-stone","#biz-exchange-rate","#biz-exchange-deductions","#biz-exchange-purity"];
+ const preview=$("#biz-exchange-preview");
+ const updateAccount=()=>{
+  const option=account.selectedOptions[0];
+  $("#biz-exchange-metal").value=option?.dataset.metal||"";
+  $("#biz-exchange-purity").value=option?.dataset.purity||"";
+  updatePreview();
+ };
+ const updatePreview=()=>{
+  const gross=exchangeGramsToMg($("#biz-exchange-gross").value),stone=exchangeGramsToMg($("#biz-exchange-stone").value),rate=exchangeRupeesToPaise($("#biz-exchange-rate").value),deductions=exchangeRupeesToPaise($("#biz-exchange-deductions").value),purity=Number($("#biz-exchange-purity").value||0);
+  if(gross===null||stone===null||rate===null||deductions===null||!purity||stone>gross||gross<=0||rate<=0){
+   preview.innerHTML='<span>Valuation preview</span><strong>Enter valid weight, purity and rate</strong><small>Gross weight must be positive and stone weight cannot exceed gross weight.</small>';return;
+  }
+  const net=gross-stone,fine=Math.round(net*purity/1000),grossValue=Math.round(fine*rate/1000),finalValue=grossValue-deductions;
+  preview.innerHTML='<span>Estimated exchange value</span><strong>'+businessMoney(finalValue/100)+'</strong><small>Net weight '+(net/1000).toFixed(3)+' g · Fine weight '+(fine/1000).toFixed(3)+' g · Gross value '+businessMoney(grossValue/100)+' − deductions '+businessMoney(deductions/100)+'. Server recalculates before saving.</small>';
+ };
+ account.addEventListener("change",updateAccount);
+ fields.forEach(selector=>$(selector)?.addEventListener("input",updatePreview));
+ updatePreview();
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');
+  if(!values.customerApproved){status.textContent="Customer approval is required.";return;}
+  button.disabled=true;button.textContent="Recording exchange…";
+  try{
+   const result=await api("admin/business/exchanges",{method:"POST",body:JSON.stringify({...values,purityPpt:Number(values.purityPpt)})});
+   await loadExchanges();await loadMetalData();await loadBusinessLists();
+   navigate("exchanges");notify("Exchange "+result.exchangeNumber+" recorded. Metal and customer ledger updated.");
+  }catch(error){status.textContent=error.message;notify(error.message);}
+  finally{if(button.isConnected){button.disabled=false;button.textContent="Confirm exchange & update records";}}
+ });
+}
+async function loadPaymentAccounts(){state.paymentAccounts=await api("admin/business/accounts");}
+function renderAccounts(){
+ const data=state.paymentAccounts||{accounts:[],outstandingReceivables:0,outstandingPayables:0};
+ const configured=(data.accounts||[]).filter(x=>x.openingConfigured).length;
+ return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Accounts & cash balances","Track payment-channel movement from an explicit opening balance plus recorded customer receipts, supplier payments and posted expenses.")+
+ '<div class="notice warning">This is an operational cash-movement summary, not a complete statutory accounting ledger or profit calculation. Configure a verified opening balance and effective date for each payment channel. Unconfigured balances are not reliable cash-on-hand figures.</div>'+
+ '<div class="business-overview-grid"><article><span>Outstanding customer receivables</span><strong>'+businessMoney(data.outstandingReceivables)+'</strong></article><article><span>Outstanding supplier payables</span><strong>'+businessMoney(data.outstandingPayables)+'</strong></article><article><span>Opening balances configured</span><strong>'+configured+' / '+(data.accounts||[]).length+'</strong></article><article><span>Channels requiring setup</span><strong>'+(data.accounts||[]).length-configured+'</strong></article></div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">OPENING BALANCE CONTROL</span><h2>Set payment channel opening balance</h2><small>Use a verified physical / statement balance on the effective date.</small></div></div><div class="panel-body"><form id="biz-account-opening-form" class="form-grid">'+
+ '<label class="field"><span>Payment channel *</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Account / drawer label</span><input name="accountLabel" maxlength="100" placeholder="Main cash drawer / UPI account"></label>'+
+ '<label class="field"><span>Opening balance (₹) *</span><input name="openingBalance" type="number" min="0" step="0.01" value="0" required></label>'+
+ '<label class="field"><span>Effective from *</span><input name="effectiveFrom" type="date" value="'+new Date().toISOString().slice(0,10)+'" required></label>'+
+ '<label class="field span-two"><span>Verification note</span><textarea name="notes" rows="2" maxlength="500" placeholder="Cash counted / bank statement reference"></textarea></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save opening balance</button><span id="biz-account-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">PAYMENT CHANNEL SUMMARY</span><h2>Current channel balances</h2></div></div><div class="table-wrap"><table><thead><tr><th>Channel</th><th>Opening balance</th><th>Receipts</th><th>Supplier payments</th><th>Expenses</th><th>Calculated balance</th><th>Setup</th></tr></thead><tbody>'+
+ (data.accounts||[]).map(x=>'<tr><td><strong>'+esc(nice(x.method))+'</strong><div class="table-sub">'+esc(x.accountLabel||"")+'</div></td><td>'+businessMoney(x.openingBalance)+'</td><td>'+businessMoney(x.receipts)+'</td><td>'+businessMoney(x.supplierPayments)+'</td><td>'+businessMoney(x.expenses)+'</td><td><strong>'+(x.openingConfigured?businessMoney(x.closingBalance):"Not established")+'</strong></td><td>'+businessStatus(x.openingConfigured?"configured":"opening_required")+'</td></tr>').join("")+
+ '</tbody></table></div><div class="panel-body subtle">Computed balance = configured opening balance + sales payments − supplier payments − posted expenses, from the effective date onward. Other deposits, withdrawals, transfers and cash adjustments are not yet included.</div></section>';
+}
+function bindAccounts(){
+ const form=$("#biz-account-opening-form"),status=$("#biz-account-status");
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const values=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');
+  if(!confirm("Save or replace this payment channel's opening balance and effective date? This changes the calculated balance shown in reports."))return;
+  button.disabled=true;
+  try{await api("admin/business/accounts/opening",{method:"POST",body:JSON.stringify(values)});await loadPaymentAccounts();navigate("accounts");notify("Opening balance saved and audit logged.");}
+  catch(error){status.textContent=error.message;notify(error.message);}
+  finally{if(button.isConnected)button.disabled=false;}
+ });
+}
+
 async function loadBusinessReports(from,to){
  const query=new URLSearchParams({from,to});
  state.businessReports=await api("admin/business/reports?"+query.toString());
@@ -1304,6 +1410,8 @@ async function renderPage() {
     if(state.page==="karigars") { const d=await api("admin/business/karigars");state.karigars=d.karigars||[];content.innerHTML=renderKarigars();bindKarigars(); }
     if(state.page==="jobs") { await Promise.all([loadKarigarData(),loadMetalData()]);content.innerHTML=renderJobs();bindJobs(); }
     if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
+    if(state.page==="exchanges") { await loadExchanges();content.innerHTML=renderExchanges();bindExchanges(); }
+    if(state.page==="accounts") { await loadPaymentAccounts();content.innerHTML=renderAccounts();bindAccounts(); }
     if(state.page==="business-reports") { const now=new Date().toISOString().slice(0,10),from=state.businessReports?.from||now.slice(0,8)+"01",to=state.businessReports?.to||now;await loadBusinessReports(from,to);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
