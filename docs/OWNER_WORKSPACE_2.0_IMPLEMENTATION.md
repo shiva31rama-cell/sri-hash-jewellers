@@ -17,7 +17,7 @@ The public storefront remains a read-only jewellery showcase. It has no booking,
 - Suppliers: supplier directory.
 - Inventory: SKU register, opening quantity, purity, HUID/barcode fields, reorder levels, controlled adjustments and per-item movement history.
 - Purchases: supplier purchase receipt, inventory receipt and later supplier payment recording.
-- POS & sales: single-SKU invoice creation, payment recording and stock reduction.
+- POS & sales: multi-item invoice creation (up to 20 lines), payment recording and stock reduction.
 - Old-gold exchange: customer approval, selected purity-specific metal account, weight/purity valuation preview, exchange receipt and ledger posting.
 - Metal stock: separate fine-metal balances by metal and purity, with controlled adjustments and movement history.
 - Karigars and jobs: assign metal from a fine-metal account, record returned metal and wastage, and require reconciliation before completion.
