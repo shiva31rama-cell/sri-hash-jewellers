@@ -1008,7 +1008,7 @@ async function renderPage() {
         }
         content.querySelector(".editor-panel .panel-head h2").textContent="Metal calculation inputs";
         if(form) {
-          ["customerName","customerPhone","itemName","huid","itemDescription","purityLabel","rateSourceNote","cashPaid","upiPaid","otherPaid","upiReference","paymentNote"].forEach(name => {
+          ["customerName","customerPhone","itemName","huid","itemDescription","purityLabel","rateSourceNote","customerNotes","notes","cashPaid","upiPaid","otherPaid","upiReference","paymentNote"].forEach(name => {
             const field=form.elements.namedItem(name);
             if(field?.closest(".field")) field.closest(".field").hidden=true;
           });
