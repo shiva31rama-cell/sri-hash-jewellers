@@ -160,23 +160,39 @@ try {
   let inventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(inventorySku))).json();
   assert.equal(inventorySnapshot.items[0].stockQuantity, 3);
 
+  const secondInventorySku = "QA-GOLD-SECOND-" + businessSuffix;
+  const secondInventoryCreate = await owner.request.post(businessApi("inventory"), {
+    data: {
+      sku: secondInventorySku, name: "Integration QA Gold Chain", category: "QA Chains", metalType: "gold",
+      grossWeight: "4.000", stoneWeight: "0.000", purityPpt: 916, openingQuantity: 2,
+      reorderLevel: 1, unitCost: "9000.00", unitSalePrice: "12000.00"
+    }
+  });
+  assert.equal(secondInventoryCreate.status(), 201, await secondInventoryCreate.text());
+  const secondInventoryItem = await secondInventoryCreate.json();
+
   const saleCreate = await owner.request.post(businessApi("sales"), {
     data: {
       customerId: businessCustomer.id, discount: "0", taxRateBps: 0, paid: "2000.00",
-      paymentMethod: "cash", lines: [{ itemId: inventoryItem.id, quantity: 1, unitPrice: "7000.00" }]
+      paymentMethod: "cash", lines: [
+        { itemId: inventoryItem.id, quantity: 1, unitPrice: "7000.00" },
+        { itemId: secondInventoryItem.id, quantity: 1, unitPrice: "12000.00" }
+      ]
     }
   });
   assert.equal(saleCreate.status(), 201, await saleCreate.text());
   const businessSale = await saleCreate.json();
-  assert.equal(businessSale.total, 7000);
-  assert.equal(businessSale.balance, 5000);
+  assert.equal(businessSale.total, 19000);
+  assert.equal(businessSale.balance, 17000);
   inventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(inventorySku))).json();
   assert.equal(inventorySnapshot.items[0].stockQuantity, 2, "A posted sale must reduce item quantity.");
+  const secondInventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(secondInventorySku))).json();
+  assert.equal(secondInventorySnapshot.items[0].stockQuantity, 1, "A multi-line sale must reduce stock for every line.");
 
   const ledgerBeforeCollection = await (await owner.request.get(businessApi("customers/" + businessCustomer.id + "/ledger"))).json();
-  assert.equal(ledgerBeforeCollection.balance, 5000);
+  assert.equal(ledgerBeforeCollection.balance, 17000);
   const saleCollection = await owner.request.post(businessApi("sales/" + businessSale.id + "/payments"), {
-    data: { amount: "5000.00", method: "upi", reference: "QA-COLLECTION-" + businessSuffix }
+    data: { amount: "17000.00", method: "upi", reference: "QA-COLLECTION-" + businessSuffix }
   });
   assert.equal(saleCollection.status(), 200, await saleCollection.text());
   assert.equal((await saleCollection.json()).balance, 0);
