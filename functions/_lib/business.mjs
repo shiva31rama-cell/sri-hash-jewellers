@@ -353,6 +353,128 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true});
   }
 
+
+  if(path==="admin/business/metal-stock"&&method==="GET"){
+    const accounts=await rows(env.DB.prepare("SELECT * FROM business_metal_accounts WHERE status='active' ORDER BY metal_type,purity_ppt DESC,label"));
+    return json({accounts:accounts.map(row=>({...row,onHandGrams:grams(row.on_hand_mg)}))});
+  }
+  if(path==="admin/business/metal-stock"&&method==="POST"){
+    const input=await readJson(request,6_000),metal=text(input.metalType,20).toLowerCase(),purity=Number(input.purityPpt),label=text(input.label,100);
+    if(!["gold","silver","platinum","palladium"].includes(metal))return fail("Choose gold, silver, platinum or palladium.",400,"VALIDATION_ERROR");
+    if(!Number.isInteger(purity)||purity<1||purity>1000)return fail("Purity must be between 1 and 1000 ppt.",400,"VALIDATION_ERROR");
+    const opening=mg(input.openingWeight,"Opening weight"),id=newId("mta"),now=nowIso();
+    const statements=[env.DB.prepare("INSERT INTO business_metal_accounts(id,metal_type,purity_ppt,label,on_hand_mg,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(id,metal,purity,label,opening,now,now)];
+    if(opening>0)statements.push(env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) VALUES(?,?,'opening',?,'metal_account',?,?,?,?)").bind(newId("mtm"),id,opening,id,text(input.note,300),admin?.id||"",now));
+    statements.push(audit(env,admin,"metal_stock.account_created","metal_account",id,{metalType:metal,purityPpt:purity,openingWeightMg:opening}));
+    await env.DB.batch(statements);
+    return json({ok:true,id,onHandGrams:grams(opening)},201);
+  }
+  if(path.startsWith("admin/business/metal-stock/")&&path.endsWith("/adjust")&&method==="POST"){
+    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,4_000),weight=mg(input.weight,"Adjustment weight"),direction=text(input.direction,8),reason=text(input.reason,300);
+    if(weight<=0||!["in","out"].includes(direction)||!reason)return fail("Enter a positive adjustment weight, direction and reason.",400,"VALIDATION_ERROR");
+    const delta=direction==="in"?weight:-weight,kind=direction==="in"?"adjustment_in":"adjustment_out",now=nowIso();
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND status='active' AND on_hand_mg+?>=0").bind(delta,now,id,delta),
+      env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?, ?,?,'manual_adjustment',?,?,?,? WHERE changes()>0")
+        .bind(newId("mtm"),id,kind,delta,id,reason,admin?.id||"",now),
+      audit(env,admin,"metal_stock.adjusted","metal_account",id,{direction,weightMg:weight,reason})
+    ]);
+    if(!results?.[0]?.meta?.changes)return fail("Metal stock account not found or balance would become negative.",409,"INSUFFICIENT_METAL_STOCK");
+    return json({ok:true});
+  }
+  if(path==="admin/business/metal-stock/movements"&&method==="GET"){
+    const accountId=text(url.searchParams.get("accountId"),80);
+    const data=await rows(env.DB.prepare("SELECT m.*,a.metal_type,a.purity_ppt,a.label FROM business_metal_movements m JOIN business_metal_accounts a ON a.id=m.account_id WHERE (?='' OR m.account_id=?) ORDER BY m.created_at DESC LIMIT 500").bind(accountId,accountId));
+    return json({movements:data.map(row=>({...row,weightGrams:grams(row.weight_mg_delta)}))});
+  }
+
+  if(path==="admin/business/karigars"&&method==="GET"){
+    const data=await rows(env.DB.prepare("SELECT * FROM business_karigars ORDER BY status DESC,name COLLATE NOCASE LIMIT 300"));
+    return json({karigars:data});
+  }
+  if(path==="admin/business/karigars"&&method==="POST"){
+    const input=await readJson(request,6_000),name=text(input.name,140),phone=normalisePhone(text(input.phone,24));
+    if(!name)return fail("Karigar name is required.",400,"VALIDATION_ERROR");
+    if(phone&&!validPhone(phone))return fail("Enter a valid karigar phone number.",400,"VALIDATION_ERROR");
+    const id=newId("kar"),now=nowIso();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_karigars(id,name,phone,skill,status,created_at,updated_at) VALUES(?,?,?,?, 'active',?,?)").bind(id,name,phone,text(input.skill,140),now,now),
+      audit(env,admin,"karigar.created","karigar",id,{name})
+    ]);
+    return json({ok:true,id},201);
+  }
+  if(path==="admin/business/karigar-jobs"&&method==="GET"){
+    const data=await rows(env.DB.prepare("SELECT j.*,k.name AS karigar_name,a.metal_type,a.purity_ppt,a.label AS metal_account_label FROM business_karigar_jobs j JOIN business_karigars k ON k.id=j.karigar_id LEFT JOIN business_metal_accounts a ON a.id=j.metal_account_id ORDER BY j.created_at DESC LIMIT 300"));
+    return json({jobs:data.map(row=>({...row,metalIssuedGrams:grams(row.metal_issued_mg),metalReturnedGrams:grams(row.metal_returned_mg),wastageGrams:grams(row.wastage_mg),makingCharge:money(row.making_charge_paise)}))});
+  }
+  if(path==="admin/business/karigar-jobs"&&method==="POST"){
+    const input=await readJson(request,8_000),karigarId=text(input.karigarId,80),accountId=text(input.metalAccountId,80),description=text(input.description,500),issued=mg(input.metalIssuedWeight,"Metal issue weight"),making=paise(input.makingCharge,"Making charge");
+    if(!karigarId||!accountId||!description||issued<=0)return fail("Select a karigar and metal account, enter a description and issue weight.",400,"VALIDATION_ERROR");
+    const karigar=await env.DB.prepare("SELECT id FROM business_karigars WHERE id=? AND status='active'").bind(karigarId).first();
+    const account=await env.DB.prepare("SELECT id,on_hand_mg FROM business_metal_accounts WHERE id=? AND status='active'").bind(accountId).first();
+    if(!karigar||!account)return fail("Select an active karigar and metal stock account.",400,"VALIDATION_ERROR");
+    if(Number(account.on_hand_mg)<issued)return fail("Insufficient fine-metal balance. Refresh the metal stock register.",409,"INSUFFICIENT_METAL_STOCK");
+    const id=newId("job"),jobNumber=code("JOB"),now=nowIso(),due=input.dueDate?validateDate(input.dueDate,"Due date"):"";
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg-?,updated_at=? WHERE id=? AND status='active' AND on_hand_mg>=?").bind(issued,now,accountId,issued),
+      env.DB.prepare("INSERT INTO business_karigar_jobs(id,job_number,karigar_id,metal_account_id,description,status,metal_issued_mg,metal_returned_mg,wastage_mg,making_charge_paise,due_date,notes,created_at,updated_at) SELECT ?,?,?,?,?,'assigned',?,0,0,?,?,?, ?,? WHERE changes()>0")
+        .bind(id,jobNumber,karigarId,accountId,description,issued,making,due,text(input.notes,800),now,now),
+      env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'karigar_issue',?,'karigar_job',?,?,?,? WHERE EXISTS(SELECT 1 FROM business_karigar_jobs WHERE id=?)")
+        .bind(newId("mtm"),accountId,-issued,id,"Issued to karigar job "+jobNumber,admin?.id||"",now,id),
+      audit(env,admin,"karigar_job.created","karigar_job",id,{jobNumber,issuedMg:issued})
+    ]);
+    if(!results?.[0]?.meta?.changes)return fail("Metal stock changed before the issue could be saved. Refresh and retry.",409,"INSUFFICIENT_METAL_STOCK");
+    if(!results?.[1]?.meta?.changes)return fail("Job was not created because the metal-stock issue could not be committed.",409,"JOB_NOT_CREATED");
+    return json({ok:true,id,jobNumber},201);
+  }
+  if(path.startsWith("admin/business/karigar-jobs/")&&path.endsWith("/return")&&method==="POST"){
+    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,4_000),returned=mg(input.returnedWeight,"Returned metal weight"),wastage=mg(input.wastageWeight,"Wastage weight"),status=text(input.status,20)||"in_progress";
+    if(!["in_progress","returned","completed"].includes(status))return fail("Choose in progress, returned or completed.",400,"VALIDATION_ERROR");
+    const job=await env.DB.prepare("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,status FROM business_karigar_jobs WHERE id=?").bind(id).first();
+    if(!job)return fail("Karigar job not found.",404,"NOT_FOUND");
+    if(!job.metal_account_id)return fail("This job has no linked metal stock account.",409,"METAL_ACCOUNT_MISSING");
+    const totalReturned=Number(job.metal_returned_mg)+returned;
+    const totalWastage=wastage||Number(0);
+    if(totalReturned>Number(job.metal_issued_mg))return fail("Returned weight cannot exceed the issued weight.",400,"INVALID_METAL_RETURN");
+    if(status==="completed"&&totalReturned+totalWastage!==Number(job.metal_issued_mg))return fail("To complete the job, cumulative returned weight plus wastage must equal issued weight.",400,"METAL_RECONCILIATION_REQUIRED");
+    const now=nowIso();
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE business_karigar_jobs SET metal_returned_mg=metal_returned_mg+?,wastage_mg=?,status=?,updated_at=? WHERE id=? AND status IN ('assigned','in_progress','returned') AND metal_returned_mg+?<=metal_issued_mg").bind(returned,totalWastage,status,now,id,returned),
+      env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND changes()>0").bind(returned,now,job.metal_account_id),
+      env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'karigar_return',?,'karigar_job',?,?,?,? WHERE changes()>0").bind(newId("mtm"),job.metal_account_id,returned,id,"Returned from job "+job.job_number,admin?.id||"",now),
+      audit(env,admin,"karigar_job.metal_returned","karigar_job",id,{returnedMg:returned,wastageMg:totalWastage,status})
+    ]);
+    if(!results?.[0]?.meta?.changes)return fail("Return was not saved. Check job status and remaining issued weight.",409,"INVALID_METAL_RETURN");
+    return json({ok:true});
+  }
+
+  if(path==="admin/business/repairs"&&method==="GET"){
+    const data=await rows(env.DB.prepare("SELECT * FROM business_repairs ORDER BY created_at DESC LIMIT 300"));
+    return json({repairs:data.map(row=>({...row,receivedWeightGrams:grams(row.received_weight_mg),repairCharge:money(row.repair_charge_paise)}))});
+  }
+  if(path==="admin/business/repairs"&&method==="POST"){
+    const input=await readJson(request,8_000),customerId=text(input.customerId,80),customerName=text(input.customerName,120),customerPhone=normalisePhone(text(input.customerPhone,24)),description=text(input.itemDescription,500),received=mg(input.receivedWeight,"Received weight"),charge=paise(input.repairCharge,"Repair charge");
+    let name=customerName,phone=customerPhone;
+    if(customerId){const customer=await env.DB.prepare("SELECT id,full_name,phone FROM business_customers WHERE id=? AND status='active'").bind(customerId).first();if(!customer)return fail("Select an active customer.",400,"VALIDATION_ERROR");name=customer.full_name;phone=customer.phone;}
+    if(!name||!validPhone(phone)||!description)return fail("Customer name, valid mobile number and jewellery description are required.",400,"VALIDATION_ERROR");
+    const id=newId("rep"),repairNumber=code("REP"),now=nowIso(),due=input.expectedDeliveryDate?validateDate(input.expectedDeliveryDate,"Expected delivery date"):"";
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_repairs(id,repair_number,customer_id,customer_name_snapshot,customer_phone_snapshot,item_description,received_weight_mg,repair_charge_paise,status,expected_delivery_date,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'received',?,?,?,?,?)")
+        .bind(id,repairNumber,customerId||null,name,phone,description,received,charge,due,text(input.notes,800),now,now),
+      audit(env,admin,"repair.created","repair",id,{repairNumber,receivedWeightMg:received})
+    ]);
+    return json({ok:true,id,repairNumber},201);
+  }
+  if(path.startsWith("admin/business/repairs/")&&method==="PATCH"){
+    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,3_000),status=text(input.status,20),allowed=["received","in_progress","ready","delivered","cancelled"];
+    if(!allowed.includes(status))return fail("Choose a valid repair status.",400,"VALIDATION_ERROR");
+    const now=nowIso(),deliveredAt=status==="delivered"?now:"";
+    const result=await env.DB.prepare("UPDATE business_repairs SET status=?,delivery_confirmed_at=?,updated_at=? WHERE id=? AND status<>'delivered'").bind(status,deliveredAt,now,id).run();
+    if(!result.meta?.changes)return fail("Repair not found or already delivered.",404,"NOT_FOUND");
+    await audit(env,admin,"repair.status_changed","repair",id,{status,note:text(input.note,300)}).run();
+    return json({ok:true});
+  }
+
   if(path==="admin/business/audit"&&method==="GET"){
     const data=await rows(env.DB.prepare("SELECT id,actor_admin_id,action,entity_type,entity_id,details_json,created_at FROM business_audit_log ORDER BY created_at DESC LIMIT 200"));
     return json({entries:data.map(row=>({...row,details:(()=>{try{return JSON.parse(row.details_json||"{}")}catch{return {}}})()}))});
