@@ -842,3 +842,26 @@ td,th{border-color:#ece7dd}
 :root[data-theme="ivory"] .gallery-media-workflow{background:#fffaf1;border-color:#e6d9c5}
 :root[data-theme="dark"] .gallery-media-workflow{background:#1b2a21;border-color:#3d5142}
 @media(max-width:740px){.gallery-media-workflow{grid-template-columns:1fr;padding:11px}.gallery-media-workflow .gallery-media-preview{grid-column:auto}}
+
+
+/* Owner Workspace 2.0 · operational modules */
+.business-overview-panel{margin-top:18px}
+.business-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.business-overview-grid article{min-width:0;padding:15px;border:1px solid var(--line);background:var(--white);border-radius:10px}
+.business-overview-grid article span{display:block;color:var(--muted);font-size:10px;line-height:1.5}
+.business-overview-grid article strong{display:block;margin-top:7px;color:var(--ink);font:500 clamp(16px,2vw,22px) var(--serif);overflow-wrap:anywhere}
+.business-metal-summary{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.business-metal-summary span{padding:8px 11px;border:1px solid var(--line);background:var(--paper);border-radius:8px;color:var(--muted);font-size:10px}
+.business-metal-summary strong{color:var(--ink)}
+.business-status{display:inline-flex;padding:5px 8px;border:1px solid var(--line);border-radius:20px;background:var(--paper);font-size:9px;white-space:nowrap}
+.stock-adjust-details{min-width:180px}
+.stock-adjust-details summary{cursor:pointer;color:var(--gold);font-size:10px;font-weight:700}
+.stock-adjust-form,.metal-adjust-form{display:grid;grid-template-columns:1fr;gap:6px;min-width:160px;padding:8px;border:1px solid var(--line);background:var(--paper);border-radius:8px}
+.stock-adjust-form input,.metal-adjust-form input,.metal-adjust-form select{width:100%;min-width:0;min-height:34px;padding:7px;border:1px solid var(--line);background:var(--white);color:var(--ink);font:inherit}
+.stock-adjust-form button,.metal-adjust-form button{width:100%}
+.metal-adjust-form{grid-template-columns:75px 1fr;min-width:260px}
+.metal-adjust-form input[name=reason]{grid-column:1/-1}
+.metal-adjust-form button{grid-column:1/-1}
+.business-overview-grid+ .business-metal-summary{margin-top:15px}
+@media(max-width:900px){.business-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.business-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.business-overview-grid article{padding:11px}.business-overview-grid article span{font-size:9px}.business-overview-grid article strong{font-size:17px}.metal-adjust-form{min-width:230px}}
