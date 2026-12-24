@@ -1,154 +1,153 @@
-# SRI HASH Jewellers — Project and Interview Guide
+# SRI HASH Jewellers — Interview Guide
 
-## 1. Explain it simply
+## 1. One-minute explanation
 
-SRI HASH Jewellers is a read-only public jewellery showcase connected to a private owner management and billing workspace. Customers browse owner-approved designs and business information, then contact the business through owner-managed WhatsApp, Instagram and YouTube links. The owner manages the public content, catalogue, photos, services, locations, social links and bills from the protected admin portal.
+> “SRI HASH Jewellers is a jewellery showcase and owner-management platform that I built using HTML, CSS, JavaScript, Cloudflare Workers, D1 and R2. The customer website is read-only: visitors browse published jewellery designs, view approved customer stories and cached precious-metal reference rates, then contact the shop through WhatsApp and official social channels.
+>
+> The owner portal controls the business profile, brand logo, colours, phone numbers, social links, catalogue, media library, custom-order records, market-rate refresh and billing. The live-rate API key stays on the Worker. The Worker fetches spot prices and stores a validated INR-per-gram snapshot in D1. The owner can set a separate business rate for billing.
+>
+> The Gold Calculator is an estimate-only tool. Customer Bill Creation is a separate saved workflow that records customer and item details, photos, a calculation snapshot, cash/UPI payment entries, balance due and owner-defined fields. D1 stores structured business records, R2 stores media, and GitHub Actions tests calculations, APIs, migrations, responsive layouts and local Worker integration.”
 
-The Gold Calculator is a non-saving valuation tool. Customer Bill Creation is a separate transaction-recording workflow that stores customer/item details, images, manual payment entries and owner-defined extra fields.
-
-The current deployment architecture uses Cloudflare Workers, Workers Static Assets, D1 and R2. The project is not an online payment system, POS or automatic stock/inventory system.
-
-Interview introduction:
-
-> “I built a jewellery showcase and a separate authenticated owner workspace. The public storefront is read-only and displays owner-published designs and business information. Customers contact the shop using WhatsApp and the official social channels; there are no appointment or feedback submission forms. The owner uses a Cloudflare Worker API and D1 database to manage the catalogue, business profile, media metadata, gold valuation and customer bills. The Gold Calculator estimates metal value from entered assumptions, while Bill Creation records the actual customer/item details, photos, cash/UPI payments and balance due.”
-
-## 2. Architecture
+## 2. Simple architecture
 
 ```text
 Customer browser                         Owner browser
-      |                                      |
-      | public read-only site                | /admin/
-      v                                      v
-Workers Static Assets                 Owner UI + signed session
-      |                                      |
-      +------------------+-------------------+
-                         |
-                  /api/* Worker routes
-                         |
-           authentication + validation
-                  /             \
-                 v               v
-             Cloudflare D1    Cloudflare R2
-             business data    media objects
+       |                                      |
+       v                                      v
+Workers Static Assets                 /admin/ owner portal
+       |                                      |
+       +----------------- Worker API ----------+
+                           |
+              +------------+-------------+
+              |            |             |
+              v            v             v
+          Cloudflare D1  Cloudflare R2  Metals.Dev
+          business data  media objects  spot data
 ```
 
-- Static customer/admin files are served from `site/`.
-- Existing file-based handlers in `functions/` are compiled by Wrangler into `dist/worker/index.js`.
-- `/api` and `/api/*` are sent through the Worker first; other requests use Workers Static Assets.
-- The Worker uses the D1 binding `DB` and R2 binding `MEDIA`.
-- Customers can read published business data. Every owner mutation route is under `/api/admin/*` and requires an active owner session.
+- Static UI: `site/`.
+- API: `functions/api/[[path]].js`.
+- Gold calculation: `functions/_lib/gold.mjs`.
+- Database: Cloudflare D1 (SQLite).
+- Media: Cloudflare R2.
+- Build/deploy/local: Wrangler.
+- Browser tests: Playwright.
+- Automation/security: GitHub Actions and CodeQL.
 
-## 3. Customer workflow — read-only
+## 3. Explain the customer flow
 
-1. The visitor opens the public home page.
-2. The visitor browses published jewellery designs, categories, gallery, services and business information.
-3. Saved favourites remain local to the visitor's device; they do not modify business records.
-4. A product enquiry prepares a WhatsApp message when the owner has configured the number.
-5. The visit section exposes owner-managed WhatsApp, Instagram and YouTube links.
-6. No customer appointment, booking, feedback or public gold-calculator form is provided. The corresponding legacy POST APIs return HTTP 410 without writing new rows.
+1. Visitor opens the home page.
+2. The page fetches public profile, published designs, services, locations, gallery, cached market rates and consented customer stories.
+3. The visitor browses reference designs and saves favourites locally.
+4. The visitor can view aggregated completed custom-order counts and approved photos/videos.
+5. The visitor opens WhatsApp, Instagram, YouTube, phone or email to contact the business.
+6. No customer appointment, booking, feedback submission, checkout or public gold-calculator form exists.
 
-The public catalogue is a reference collection. It does not establish live stock, price, measured weight, purity, hallmark status or availability.
+The catalogue is a reference collection. It does not prove stock, live price, measured weight, purity, hallmark status or availability.
 
-## 4. Owner workflow
+## 4. Explain the owner flow
 
-1. The owner opens `/admin/` and signs in using a protected owner session.
-2. The owner manages business information and social URLs; the public profile API returns the approved values to the storefront.
-3. The owner adds, edits, publishes or hides catalogue designs and gallery items.
-4. The owner uploads images and videos into the media library. A normal delete moves an unreferenced file into Trash; the owner can preview it privately, restore it, or permanently remove it.
-5. The owner uses the Gold Calculator for estimate-only work.
-6. The owner uses Bill Creation for a persistent customer bill with customer/item data, up to six photos, template selection, manual cash/UPI/other payments and up to twelve additional label/value fields.
-7. The generated bill uses a saved calculation/business snapshot and can be viewed, printed or exported as an image. Subsequent payments are recorded in a separate payment ledger and the outstanding balance is recomputed from that ledger.
+1. Owner signs into `/admin/`.
+2. Owner changes brand name, subtitle, logo, colours, phone numbers, email, address and Facebook/Instagram/YouTube links in Business profile.
+3. Profile image uploads go to R2; D1 stores the media ID. The public profile API resolves the active image URL.
+4. Owner manages catalogue, gallery, services and branch locations.
+5. Owner uploads photos/videos to Media Library.
+6. Owner records custom work received in-store or via WhatsApp.
+7. Owner can publish a completed customer story only after recording explicit permission.
+8. Owner refreshes the market data and sets the separate business rate.
+9. Owner calculates a valuation or creates a saved customer bill.
 
-## 5. Gold Calculator vs Customer Bill
+## 5. Explain live market rates
+
+- Provider: Metals.Dev.
+- Metals: gold, silver, platinum and palladium.
+- Requested currency/unit: INR per gram.
+- API key: Worker secret `METALS_DEV_API_KEY`.
+- Refresh: owner-triggered, on demand.
+- Cache: D1 `metal_rates`.
+- Public display: only owner-enabled metals with a cached valid spot price.
+- Billing: owner business rate is separate from market spot.
+
+Interview answer:
+
+> “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls the provider, validates all expected metal values and writes the latest snapshot to D1. The customer page only reads the cached snapshot. This avoids exposing credentials and prevents every visitor from consuming API quota. The spot rate is a reference; the owner controls the final business rate.”
+
+Do not say the app streams second-by-second market prices. The current provider Free plan is documented as 100 requests/month with up to 60-second data delay, and this implementation refreshes manually to conserve quota. Provider Terms require an active subscription for commercial publication; verify the account's plan qualifies. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+
+## 6. Explain customer stories and privacy
+
+> “Custom orders are entered by the owner because the business receives work in-store or through external channels. The database stores the real customer name and phone privately. The public API returns only an owner-approved display label, design title, feedback and selected media when the order is completed and the customer has explicitly consented. Aggregate counts are calculated from the owner-entered records.”
+
+No public customer submission form or account system is used. Do not publish customer faces, voices, names, feedback or design media without permission.
+
+## 7. Gold Calculator vs Customer Bill
 
 ### Gold Calculator
 
-- Used to understand a metal value or compare charge assumptions.
-- No customer record, bill number, saved bill, photo or payment is required.
-- Supports gross/non-gold/net weight, purity, rate basis, wastage, making, stones, other charges, hallmarking, discount and configured tax calculation.
-- The backend calculation is authoritative; browser preview is for immediate feedback.
-- It is an estimate from entered values, not a physical purity test, assay report or hallmark certificate.
+- Estimate only.
+- Does not save a customer bill or payment.
+- Uses gross weight, non-gold deductions, net weight, purity, rate basis, wastage, making and additional charges.
+- 24K/999 rates are purity-adjusted once.
+- A rate already matching the selected purity is not adjusted twice.
+- Backend calculation is authoritative.
+- Not a physical purity test, assay report or hallmark certificate.
 
 ### Customer Bill Creation
 
-- Requires a customer name and records customer contact information where provided.
-- Records item name/description, quantity/unit, weight, purity, rate and full price breakdown.
-- Can include up to six private item photographs.
-- Supports ten existing bill layouts.
-- Records cash, UPI and other initial payments, UPI reference and notes.
-- Allows additional payment entries after bill creation.
-- Shows total, total paid, balance due and unpaid/partial/paid status.
-- Supports up to twelve owner-defined label/value fields that are stored in the bill snapshot and printed on the document.
+- Requires customer name.
+- Saves customer/item information.
+- Can include up to six private item photos.
+- Stores a server-calculated bill snapshot including the business logo, subtitle and brand colours that were active at issue time.
+- Uses one of ten bill templates.
+- Records initial cash/UPI/other receipts.
+- Allows later manual payment entries.
+- Shows total, amount paid, balance and payment status.
+- Allows up to twelve owner-defined additional fields.
 
-The bill total is not the same as the amount paid. Recording a payment is a manual bookkeeping entry; the website does not initiate UPI, card or bank payments.
+Interview answer:
 
-A GST tax-invoice mode is only available when the business profile and invoice inputs satisfy the current checks. A tax adviser must verify tax treatment and invoice particulars before business use.
+> “The bill total is a calculated amount due. Payment entries are separate receipts. If the bill is ₹92,191.69 and the customer pays ₹10,000 cash plus ₹5,000 UPI, total paid is ₹15,000 and outstanding is ₹77,191.69. Those are manual accounting entries, not online payment processing.”
 
-## 6. Technology and responsibilities
+## 8. Technology stack — two-line answers
 
-| Technology | Responsibility |
-| --- | --- |
-| HTML, CSS, JavaScript | Customer and owner interfaces |
-| Cloudflare Workers | API execution and server-side rules |
-| Workers Static Assets | Serves public storefront and admin shell |
-| Wrangler | Compiles handlers, local development and deployment |
-| Cloudflare D1 / SQLite | Business profile, catalogue, media metadata, bills and payment ledger |
-| Cloudflare R2 | Public photos and private bill attachments |
-| SQL migrations | Versioned schema additions |
-| PBKDF2-HMAC-SHA-256 | Owner password hashing |
-| Signed HttpOnly cookie | Owner session |
-| GitHub Actions | Syntax, regression, migration, responsive and integration checks |
-| Playwright | Browser-level workflow tests |
+| Technology | Simple explanation | Where it is used |
+|---|---|---|
+| HTML | Structures pages and forms | Storefront/admin markup |
+| CSS | Controls responsive visual design | Public and admin styles |
+| JavaScript | Handles browser behavior and API requests | Navigation, profile updates, billing UI |
+| Cloudflare Workers | Runs server-side code close to users | Authenticated API and validation |
+| Cloudflare D1 | Serverless SQL database | Business data, orders, rates and bills |
+| Cloudflare R2 | Object storage for files | Logos, catalogue photos, videos and bill images |
+| Wrangler | Cloudflare development/deploy CLI | Local Worker, migrations and deployment |
+| Playwright | Browser automation framework | End-to-end and responsive tests |
+| GitHub Actions | Automated repository workflows | CI and CodeQL |
+| Metals.Dev API | External precious-metal spot data | Market reference rates |
 
-The app does not currently use Firebase customer accounts, a live market-rate provider, payment gateway, POS or automatic inventory system.
+## 9. Common technical interview questions
 
-## 7. Database and migration workflow
+**Why Cloudflare Workers?**  
+It runs API logic without maintaining a traditional server and integrates with D1, R2 and static assets.
 
-The existing migration set includes:
+**Why D1 and R2 separately?**  
+D1 is for structured searchable business records; R2 is for larger binary media files. D1 stores metadata and object references, not image bytes.
 
-- `0001_initial.sql`: administrators, settings, media metadata, products, services, locations, legacy appointment/feedback tables, analytics, login attempts and review cache.
-- `0002_gallery.sql`: gallery records.
-- `0003_public_rate_limits.sql`: public submission rate-limit data retained for legacy compatibility.
-- `0004_gold_billing.sql`: bill numbering and bill snapshots.
-- `0005_gold_bill_media.sql`: bill-to-photo relations.
-- `0006_media_trash.sql`: media soft-delete marker and index.
-- `0007_gold_bill_document_kind.sql`: distinguishes estimates from customer bills.
-- `0008_gold_bill_payments.sql`: normalized manual payment ledger.
+**How do you protect admin routes?**  
+The Worker verifies the signed session cookie and active admin record before processing owner API actions. The frontend hiding a page is not the security boundary.
 
-The latest three migrations are additive. They do not recreate or reset the existing database. Confirm the target D1 ID, migration history and unapplied migrations before changing production.
+**How are live rates handled?**  
+Server-side API key, validated response, D1 cache, public read-only endpoint, manual refresh to conserve quota.
 
-## 8. Security and operational boundaries
+**How do you keep historical bills correct?**  
+Store the calculation inputs and server-calculated snapshot. New market rates do not modify an old bill.
 
-- All `/api/admin/*` endpoints validate the signed owner session and active admin record.
-- Customers cannot access owner APIs using the public storefront.
-- Customer booking and feedback POST endpoints are retired and return 410.
-- Private bill photos require an authenticated owner session.
-- Trashed media is filtered out of public queries and URLs; only an authenticated admin preview endpoint can view a trashed object.
-- Permanent deletion requires the media to be in Trash and checks references to products, gallery, feedback and bills.
-- Secrets such as `SESSION_SECRET` and `ADMIN_SETUP_TOKEN` belong in Cloudflare Worker secrets, not Git.
-- R2 media copies already downloaded/cached by others cannot be recalled after deletion.
-- The calculator is not a purity test, hallmark verification, assay certificate or guaranteed sale price.
-- Manual payment records do not collect funds; they only record money received outside the website.
+**How do you protect customer data?**  
+Private name/phone/notes stay in owner APIs. Public stories require completed status and explicit consent; public response contains only approved display data.
 
-## 9. Testing status and gaps
+**How do you test it?**  
+Unit tests for calculation, API/security tests, SQL migrations in isolated SQLite, Worker/D1 Playwright integration and responsive browser tests.
 
-Automated checks cover:
-- JavaScript syntax.
-- Gold calculation test cases.
-- API security and validation behavior.
-- Migration application to an isolated SQLite database.
-- Customer/admin browser responsiveness at seven viewport widths.
-- Local Worker + D1 browser integration for read-only storefront, owner login, social links, catalogue CRUD, calculator/bill separation, bill creation, custom fields and payment ledger.
+## 10. GitHub badges and achievements
 
-These checks do not prove production deployment, production D1 migrations, production R2 permissions, actual R2 image quality, tax compliance, external Google API OAuth, accessibility conformance or assistive-technology behavior. Those require separate production and business verification.
+README badges show real CI state, repository metadata and activity. CodeQL adds static security analysis; Dependabot proposes dependency and GitHub Actions updates.
 
-## 10. Suggested interview walkthrough
-
-1. Show the customer homepage and explain that published content is read-only.
-2. Open catalogue and gallery. Explain how owner-managed D1 data controls public visibility.
-3. Show WhatsApp, Instagram and YouTube links and explain that the URLs are configured by the owner.
-4. Sign in to the admin portal and show catalogue, profile and media management.
-5. Open the Gold Calculator and explain net weight, fineness, rate basis, wastage, making and charges.
-6. Open Bill Creation and show a customer/item record, photo attachment, payment received, balance due and custom additional fields.
-7. Open the migrations and explain how the bill document type, media Trash and payment ledger are added without recreating the database.
-8. Explain the Worker/Static Assets/D1/R2 data flow and the limits of local CI versus production verification.
+GitHub profile achievements are awarded by GitHub, not by README badges. Earn them through genuine activity: meaningful code changes, useful pull requests, reviews, discussions and collaboration. Do not create empty PRs or spam issues just to chase badges.

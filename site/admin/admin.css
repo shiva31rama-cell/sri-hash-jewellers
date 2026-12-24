@@ -358,3 +358,36 @@ html, body {
     transition: none !important;
   }
 }
+
+
+/* Market-rate desk and owner-managed custom-order records */
+.market-rate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.market-rate-card{min-width:0}
+.market-spot{display:grid;gap:4px;padding:14px 0;border-bottom:1px solid var(--owner-line);margin-bottom:14px}
+.market-spot>span{font-size:10px;color:var(--owner-muted);text-transform:uppercase;letter-spacing:.08em}
+.market-spot>strong{font-size:25px;line-height:1.2}
+.market-spot>small{font-size:10px;color:var(--owner-muted);overflow-wrap:anywhere}
+.market-rate-card .field{margin-bottom:12px}
+.market-rate-card .checkline{margin:10px 0 15px}
+.list-actions{display:flex;gap:7px;flex-wrap:wrap}
+#settings-form .field input[type=color]{min-height:44px;padding:4px}
+#settings-form-details .field input[type=color]{min-height:44px;padding:4px}
+@media(max-width:740px){
+  .market-rate-grid{grid-template-columns:1fr}
+  .market-spot>strong{font-size:22px}
+  .list-actions{width:100%;margin-top:8px}
+}
+
+.market-rate-tools{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px 15px;border:1px solid var(--owner-line);background:var(--owner-panel);border-radius:var(--owner-radius-sm)}
+.market-rate-tools>div:first-child{display:grid;gap:3px}
+.market-rate-tools strong{font-size:12px}
+.market-rate-tools small{font-size:10px;color:var(--owner-muted)}
+.profile-asset-preview{display:block;width:100%;max-width:170px;max-height:80px;object-fit:contain;object-position:left center;margin-top:8px;background:#f4f1eb;border:1px solid var(--owner-line);padding:5px}
+@media(max-width:740px){.market-rate-tools{align-items:flex-start;flex-direction:column}.profile-asset-preview{max-width:130px}}
+
+.invoice-business-block{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.invoice-business-logo{display:block;width:74px;height:74px;max-width:22%;object-fit:contain;flex:0 0 auto}
+.invoice-business-copy{min-width:0}
+.invoice-paper .eyebrow{color:var(--invoice-brand-accent,#b79a62)}
+.invoice-paper .invoice-total b{color:var(--invoice-brand-primary,#233b32)}
+@media(max-width:740px){.invoice-business-logo{width:58px;height:58px}}

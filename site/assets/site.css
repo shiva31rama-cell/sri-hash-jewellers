@@ -491,3 +491,55 @@ body[data-customer-page] main>.promotion-section{animation:customerPageEnter .24
     animation: none !important;
   }
 }
+
+
+/* Owner-managed brand assets, live market references and customer showcase */
+:root{--brand-primary:#233b32;--brand-accent:#b79a62}
+.brand-logo{width:44px;height:44px;max-width:72px;object-fit:contain;display:block;flex:0 0 auto}
+.brand-logo[hidden]{display:none}
+.brand small,.brand-footer small{color:var(--brand-accent)}
+.eyebrow{color:var(--brand-accent)}
+.nav-cta{border-color:var(--brand-accent)}
+.text-link{border-color:var(--brand-accent)}
+.market-rates-section{background:#f1ede5}
+.market-rates-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.market-rate-card{background:#fbf9f5;border:1px solid var(--line);padding:24px;display:grid;gap:7px;min-width:0}
+.market-rate-card>span{font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--brand-primary)}
+.market-rate-card strong{font:500 clamp(22px,2.4vw,30px)/1.2 var(--serif);color:var(--brand-primary);overflow-wrap:anywhere}
+.market-rate-card small{font-size:10px;color:var(--muted)}
+.market-rates-note{font-size:10px;color:var(--muted);margin:18px 0 0;line-height:1.7}
+.customer-story-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 28px}
+.customer-story-stats article{border:1px solid var(--line);padding:20px;background:#fff}
+.customer-story-stats strong{display:block;font:500 30px/1.1 var(--serif);color:var(--brand-primary)}
+.customer-story-stats span{display:block;margin-top:8px;font-size:10px;color:var(--muted);line-height:1.5}
+.customer-story-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.customer-story-card{background:#fff;border:1px solid var(--line);min-width:0;overflow:hidden}
+.customer-story-media{aspect-ratio:4/3;background:#eee9df;display:grid;place-items:center;overflow:hidden}
+.customer-story-media img,.customer-story-media video{width:100%;height:100%;object-fit:cover;display:block}
+.customer-story-placeholder{font:52px var(--serif);color:var(--brand-accent)}
+.customer-story-copy{padding:20px}
+.customer-story-copy>span{font-size:9px;text-transform:uppercase;letter-spacing:.14em;color:var(--brand-accent);font-weight:700}
+.customer-story-copy h3{font:500 21px/1.3 var(--serif);margin:8px 0}
+.customer-story-copy p{font-size:11px;line-height:1.8;color:var(--muted);margin:0}
+.contact-bottom a{display:inline-block;margin-right:14px;color:var(--brand-primary);font-size:12px}
+@media(max-width:740px){
+  .brand-logo{width:38px;height:38px}
+  .market-rates-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .market-rate-card{padding:16px}
+  .customer-story-stats{grid-template-columns:1fr 1fr}
+  .customer-story-grid{grid-template-columns:1fr 1fr;gap:12px}
+  .customer-story-copy{padding:14px}
+  .customer-story-copy h3{font-size:17px}
+  .customer-story-copy p{font-size:10px}
+}
+@media(max-width:420px){
+  .customer-story-grid{grid-template-columns:1fr}
+}
+
+.social-cta-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.invoice-business-block{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.invoice-business-logo{display:block;width:76px;height:76px;max-width:22%;object-fit:contain;flex:0 0 auto}
+.invoice-business-copy{min-width:0}
+.invoice-paper .eyebrow{color:var(--invoice-brand-accent,#b79a62)}
+.invoice-paper .invoice-total b{color:var(--invoice-brand-primary,#233b32)}
+@media(max-width:740px){.social-cta-grid{grid-template-columns:1fr}}

@@ -35,6 +35,9 @@ function fixtureFor(url, method) {
     primaryPhone: "8309535451",
     whatsappNumber: "918309535451",
     email: "hello@example.test",
+    brandSubtitle: "JEWELLERS",
+    brandPrimaryColor: "#233b32",
+    brandAccentColor: "#b79a62",
   } };
   if (url.pathname === "/api/public/products") return { products: productFixtures };
   if (url.pathname === "/api/public/services") return { services: [
@@ -43,9 +46,12 @@ function fixtureFor(url, method) {
   ] };
   if (url.pathname === "/api/public/locations") return { locations: [] };
   if (url.pathname === "/api/public/gallery") return { gallery: [] };
+  if (url.pathname === "/api/public/market-rates") return { enabled: true, rates: [], updatedAt: "" };
+  if (url.pathname === "/api/public/customer-stories") return { stats: { customers: 0, completedOrders: 0, featuredStories: 0 }, stories: [] };
   if (url.pathname === "/api/admin/session") return { admin: { email: "owner@example.test" } };
   if (url.pathname === "/api/admin/dashboard") return { stats: {
-    pageViews30d: 12, uniqueVisitors30d: 5, pendingBookings: 2, newFeedback: 1,
+    pageViews30d: 12, uniqueVisitors30d: 5, publishedProducts: 3, totalBills: 2,
+    customOrders: 0, completedCustomOrders: 0, completedCustomCustomers: 0, featuredCustomerStories: 0,
   }, recentBookings: [], eventTotals: [] };
   if (url.pathname === "/api/admin/settings") return { profile: {
     businessName: "SRI HASH Jewellers", address: "Bhimavaram",
@@ -56,7 +62,16 @@ function fixtureFor(url, method) {
     { id: "qa-service-01", title: "Custom design", description: "Discuss a design with the jewellery team.", icon: "gem", published: true, sortOrder: 0 },
   ] };
   if (url.pathname === "/api/admin/locations") return { locations: [] };
-  if (url.pathname === "/api/admin/bookings") return { bookings: [] };
+  if (url.pathname === "/api/admin/custom-orders") return { orders: [] };
+  if (url.pathname === "/api/admin/market-rates") return { rates: [
+    {metal:"gold",spotPrice:7200,businessRate:7350,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"2026-12-23T00:00:00.000Z",publicEnabled:true},
+    {metal:"silver",spotPrice:85,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
+    {metal:"platinum",spotPrice:3100,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
+    {metal:"palladium",spotPrice:2800,businessRate:null,businessRateBasis:"24k999",source:"Metals.Dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:false}
+  ], configured: false, provider: "Metals.Dev" };
+  if (url.pathname === "/api/admin/media") return { media: [] };
+  if (url.pathname === "/api/admin/media/trash") return { media: [] };
+  if (url.pathname === "/api/admin/gallery") return { gallery: [] };
   if (url.pathname === "/api/analytics" && method === "POST") return { accepted: true };
   return {};
 }
@@ -164,6 +179,9 @@ async function testCustomer(browser) {
     "The customer storefront must not expose the private owner gold calculator.");
   assert.equal(await page.locator("#gold-quality").count(), 1,
     "Read-only gold and purity information remains available in the customer document.");
+  await page.locator("#mobile-quick-nav a[href='#customer-stories']").click();
+  assert.equal(new URL(page.url()).hash, "#/stories");
+  assert.equal(await page.locator("#customer-stories").isVisible(), true);
   await page.locator("#mobile-quick-nav a[href='#visit']").click();
   assert.equal(new URL(page.url()).hash, "#/visit");
 
@@ -207,7 +225,7 @@ async function testAdmin(browser) {
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
   const visibleLabels = await page.locator(".mobile-admin-nav button").allTextContents();
-  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Appointments", "Catalogue", "Feedback", "More"]);
+  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Catalogue", "Gold calculator", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
   const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
@@ -216,8 +234,17 @@ async function testAdmin(browser) {
     moreSheetBounds.x + moreSheetBounds.width <= 390 &&
     moreSheetBounds.y + moreSheetBounds.height <= adminNavBounds.y,
     "The admin More sheet must fit above the fixed mobile navigation.");
-  await page.locator("#mobile-more-panel").getByRole("button", { name: "Services" }).click();
-  assert.equal(new URL(page.url()).hash, "#/services");
+  await page.locator("#mobile-more-panel").getByRole("button", { name: "Market rates" }).click();
+  assert.equal(new URL(page.url()).hash, "#/market-rates");
+  await page.locator("#page-content .market-rate-card").first().waitFor();
+  await page.locator("#mobile-more-toggle").click();
+  await page.locator("#mobile-more-panel").getByRole("button", { name: "Custom orders & stories" }).click();
+  assert.equal(new URL(page.url()).hash, "#/custom-orders");
+  await page.locator("#custom-order-form").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const orderFormBounds = await page.locator("#custom-order-form").boundingBox();
+  assert.ok(orderFormBounds && orderFormBounds.x >= 0 && orderFormBounds.x + orderFormBounds.width <= 390,
+    "Custom-order admin form must fit the mobile viewport.");
   await page.goBack();
   assert.equal(new URL(page.url()).hash, "#/dashboard");
   assert.match((await page.locator("#page-content .page-head h1").textContent()).trim(), /Good to see you/i);

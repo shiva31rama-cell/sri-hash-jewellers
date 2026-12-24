@@ -18,12 +18,12 @@ jobs:
       BASE_URL: http://localhost:8788
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Install Wrangler and Playwright
         run: npm install --no-save --package-lock=false wrangler@4 playwright

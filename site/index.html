@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#211c17">
-  <meta name="description" content="Explore jewellery designs, business information and official SRI HASH Jewellers social channels in Bhimavaram.">
+  <meta name="description" content="Explore jewellery designs, business information and official SRI HASH Jewellers social channels.">
+  <meta name="theme-color" content="#233b32" id="dynamic-theme-color">
+  <meta property="og:title" content="SRI HASH Jewellers" id="dynamic-og-title">
+  <meta property="og:description" content="Jewellery, chosen with care." id="dynamic-og-description">
+  <meta property="og:image" content="" id="dynamic-og-image">
+  <link rel="icon" id="dynamic-favicon" href="/favicon.svg">
   <title>SRI HASH Jewellers | Jewellery, chosen with care</title>
   
   <link rel="stylesheet" href="/assets/site.css">
@@ -21,14 +25,15 @@
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="#home" aria-label="SRI HASH Jewellers home">
-        
-        <span><strong id="brand-name">SRI HASH</strong><small>JEWELLERS</small></span>
+        <img id="brand-logo" class="brand-logo" alt="" hidden>
+        <span><strong id="brand-name">SRI HASH</strong><small id="brand-subtitle">JEWELLERS</small></span>
       </a>
       <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" aria-label="Open menu"><span></span><span></span></button>
       <nav class="main-nav" id="main-nav" aria-label="Main navigation">
         <a href="#home">Home</a>
         <a href="#collection">Designs</a>
         <a href="#gallery">View gallery</a>
+        <a href="#customer-stories">Our customers</a>
         <a href="#services">Services</a>
         <a href="#brand-promotion">Our story</a>
         <button class="public-theme-toggle" id="public-theme-toggle" type="button" aria-label="Toggle colour theme">◐ Theme</button>
@@ -148,6 +153,26 @@
       </div>
     </section>
 
+    <section class="section market-rates-section" id="market-rates" hidden>
+      <div class="shell">
+        <div class="section-heading section-heading-compact"><div><p class="eyebrow">MARKET REFERENCE</p><h2>Precious metal<br><em>market rates.</em></h2></div><p class="section-aside">Indicative spot references in Indian rupees per gram. The shop's final applied rate, making charges and availability are confirmed separately.</p></div>
+        <div class="market-rates-grid" id="market-rates-grid"><div class="loading-line">Loading market references…</div></div>
+        <p class="market-rates-note" id="market-rates-note"></p>
+      </div>
+    </section>
+
+    <section class="section customer-stories-section" id="customer-stories" hidden>
+      <div class="shell">
+        <div class="section-heading section-heading-compact"><div><p class="eyebrow">CUSTOMER CREATIONS</p><h2>Designed with our<br><em>customers.</em></h2></div><p class="section-aside">Selected completed custom jewellery work and customer feedback shared with permission.</p></div>
+        <div class="customer-story-stats" id="customer-story-stats">
+          <article><strong id="customer-count">0</strong><span>Customers served with custom work</span></article>
+          <article><strong id="completed-order-count">0</strong><span>Completed custom creations</span></article>
+          <article><strong id="featured-story-count">0</strong><span>Featured customer stories</span></article>
+        </div>
+        <div class="customer-story-grid" id="customer-story-grid"><div class="loading-line">Loading customer stories…</div></div>
+      </div>
+    </section>
+
     <section class="section gallery-section" id="gallery" hidden>
       <div class="shell">
         <div class="section-heading section-heading-compact"><div><p class="eyebrow">A CLOSER LOOK</p><h2>Details worth<br><em>taking a moment for.</em></h2></div><p class="section-aside">A visual journal of selected designs, details and moments from SRI HASH Jewellers.</p></div>
@@ -187,7 +212,12 @@
         <div class="visit-grid social-cta-grid" id="social-cta-grid">
           <a id="whatsapp-link" class="visit-panel social-action" href="#" target="_blank" rel="noopener noreferrer" hidden><span class="visit-label">WHATSAPP</span><h3>Message our team</h3><p>Ask about designs, details and current availability.</p><span class="text-link">Open WhatsApp ↗</span></a>
           <a id="instagram-link" class="visit-panel social-action" href="#" target="_blank" rel="noopener noreferrer" hidden><span class="visit-label">INSTAGRAM</span><h3>Follow our updates</h3><p>See jewellery photographs and brand updates.</p><span class="text-link">Open Instagram ↗</span></a>
+          <a id="facebook-link" class="visit-panel social-action" href="#" target="_blank" rel="noopener noreferrer" hidden><span class="visit-label">FACEBOOK</span><h3>Connect with us</h3><p>See announcements and business updates.</p><span class="text-link">Open Facebook ↗</span></a>
           <a id="youtube-link" class="visit-panel social-action" href="#" target="_blank" rel="noopener noreferrer" hidden><span class="visit-label">YOUTUBE</span><h3>Watch our videos</h3><p>Explore videos published by SRI HASH Jewellers.</p><span class="text-link">Open YouTube ↗</span></a>
+        </div>
+        <div class="contact-bottom" id="contact-bottom">
+          <div><p class="eyebrow">CALL OR EMAIL</p><p><a id="primary-phone-link" href="#" hidden></a> <a id="secondary-phone-link" href="#" hidden></a></p><p><a id="email-link" href="#" hidden></a></p></div>
+          <div class="subtle" id="contact-response-note">For current details, contact the business directly.</div>
         </div>
         <div class="business-legal" id="business-legal" hidden></div>
       </div>
@@ -205,6 +235,7 @@
     <a href="#home"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-home"></use></svg><span>Home</span></a>
     <a href="#collection"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg><span>Designs</span></a>
     <a href="#gallery">View gallery</a>
+    <a href="#customer-stories"><span>Customers</span></a>
     <a href="#visit"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-message"></use></svg><span>Contact</span></a>
     <a href="#brand-promotion"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-sparkles"></use></svg><span>Our story</span></a>
   </nav>
@@ -214,7 +245,7 @@
   </section>
 
   <footer class="site-footer">
-    <div class="shell footer-main"><a class="brand brand-footer" href="#home"><span><strong id="footer-brand">SRI HASH</strong><small>JEWELLERS</small></span></a><p>Jewellery, chosen with care.<br><span id="footer-address">Bhimavaram, Andhra Pradesh</span></p><div class="footer-links"><a href="#collection">Collection</a><a href="#gallery">Gallery</a><a href="#visit">Contact</a><a href="/admin/">Owner access</a></div><div class="footer-social" id="social-links" aria-label="Social media links"></div></div>
+    <div class="shell footer-main"><a class="brand brand-footer" href="#home"><img id="footer-brand-logo" class="brand-logo" alt="" hidden><span><strong id="footer-brand">SRI HASH</strong><small id="footer-brand-subtitle">JEWELLERS</small></span></a><p>Jewellery, chosen with care.<br><span id="footer-address">Bhimavaram, Andhra Pradesh</span></p><div class="footer-links"><a href="#collection">Collection</a><a href="#gallery">Gallery</a><a href="#visit">Contact</a><a href="/admin/">Owner access</a></div><div class="footer-social" id="social-links" aria-label="Social media links"></div></div>
     <div class="shell footer-bottom"><span>© <span id="copyright-year"></span> SRI HASH Jewellers. All rights reserved.</span><span>Prices, purity, weight and availability are confirmed individually.</span><button type="button" id="privacy-settings" class="privacy-settings">Privacy settings</button></div>
   </footer>
 

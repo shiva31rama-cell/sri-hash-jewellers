@@ -76,6 +76,10 @@ try {
   await customer.locator('#main-nav a[href="#visit"]').click();
   await customer.locator("#visit").waitFor({ state: "visible" });
   await customer.locator("#whatsapp-link").waitFor({ state: "visible" });
+  await customer.goto(BASE_URL + "/#/stories", {waitUntil:"networkidle"});
+  await customer.locator("#customer-story-grid .customer-story-card").waitFor();
+  assert.equal(await customer.locator("#customer-story-grid video").count(), 1);
+  assert.equal(await customer.locator("#customer-story-grid").getByText("Private Customer Name").count(), 0);
   assert.deepEqual(customerErrors, [], "Customer storefront should not raise JavaScript errors.");
 
   const owner = await browser.newPage({
@@ -103,26 +107,56 @@ try {
   assert.equal(await owner.locator(".side-nav [data-page='bookings']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='feedback']").count(), 0);
 
-  // The owner can publish the communication links; the public profile updates dynamically.
+  // Brand identity, contact details and social links are controlled by the owner profile.
+  const brandUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
+    multipart: { files: { name: "integration-brand-logo.png", mimeType: "image/png", buffer: Buffer.from("brand-logo-bytes") } }
+  });
+  assert.equal(brandUpload.status(), 201);
+  const brandMediaId = (await brandUpload.json()).media[0].id;
   const profileUpdate = await owner.request.put(BASE_URL + "/api/admin/settings", {
     data: { profile: {
+      businessName: "SRI HASH Integration Jewellers",
+      brandSubtitle: "JEWELLERY STUDIO",
+      tagline: "Made with care and detail.",
+      primaryPhone: "8500004309",
+      secondaryPhone: "8309535451",
+      email: "integration@srihash.example",
+      brandLogoMediaId: brandMediaId,
+      brandPrimaryColor: "#183b32",
+      brandAccentColor: "#b79a62",
       instagramUrl: "https://www.instagram.com/srihash.integration.test/",
+      facebookUrl: "https://www.facebook.com/srihash.integration.test/",
       youtubeUrl: "https://www.youtube.com/@srihash.integration-test",
-      whatsappNumber: "8500004309"
+      whatsappNumber: "8500004309",
+      marketRatesPublic: true
     }}
   });
   assert.equal(profileUpdate.status(), 200);
   const updatedPublicProfile = await owner.request.get(BASE_URL + "/api/public/profile");
   const updatedPublicProfilePayload = await updatedPublicProfile.json();
   assert.equal(updatedPublicProfilePayload.profile.instagramUrl, "https://www.instagram.com/srihash.integration.test/");
+  assert.equal(updatedPublicProfilePayload.profile.facebookUrl, "https://www.facebook.com/srihash.integration.test/");
   assert.equal(updatedPublicProfilePayload.profile.youtubeUrl, "https://www.youtube.com/@srihash.integration-test");
+  assert.equal(updatedPublicProfilePayload.profile.businessName, "SRI HASH Integration Jewellers");
+  assert.equal(updatedPublicProfilePayload.profile.brandSubtitle, "JEWELLERY STUDIO");
+  assert.equal(updatedPublicProfilePayload.profile.brandPrimaryColor, "#183b32");
+  assert.equal(updatedPublicProfilePayload.profile.brandLogoUrl, "/api/media/" + brandMediaId);
+  assert.equal("brandLogoMediaId" in updatedPublicProfilePayload.profile, false, "Public profile should expose the resolved asset URL, not the internal media ID.");
 
   // Public social links must update without introducing customer forms or writes.
   await customer.reload({ waitUntil: "networkidle" });
   await customer.locator("#instagram-link").waitFor({state:"visible"});
+  await customer.locator("#facebook-link").waitFor({state:"visible"});
   await customer.locator("#youtube-link").waitFor({state:"visible"});
   assert.equal(await customer.locator("#instagram-link").getAttribute("href"), "https://www.instagram.com/srihash.integration.test/");
+  assert.equal(await customer.locator("#facebook-link").getAttribute("href"), "https://www.facebook.com/srihash.integration.test/");
   assert.equal(await customer.locator("#youtube-link").getAttribute("href"), "https://www.youtube.com/@srihash.integration-test");
+  assert.equal(await customer.locator("#brand-name").textContent(), "SRI HASH INTEGRATION");
+  assert.equal(await customer.locator("#brand-logo").getAttribute("src"), "/api/media/" + brandMediaId);
+  assert.equal(await customer.locator("#primary-phone-link").getAttribute("href"), "tel:8500004309");
+  assert.equal(await customer.locator("#email-link").getAttribute("href"), "mailto:integration@srihash.example");
+  assert.equal(await customer.locator("#brand-subtitle").textContent(), "JEWELLERY STUDIO");
+  assert.equal(await customer.locator("html").evaluate(el => getComputedStyle(el).getPropertyValue("--brand-primary").trim()), "#183b32");
 
   // Create and edit a catalogue item through the owner interface.
   const mediaRefresh = owner.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/media" && r.request().method() === "GET");
@@ -148,6 +182,113 @@ try {
   assert.equal(publicProductsResponse.status(), 200);
   const publicProducts = await publicProductsResponse.json();
   assert.ok(publicProducts.products.some(item => item.id === productId && item.name === productName + " Edited"));
+
+  // Market rates are read-only for customers; refresh requires a server-side provider secret.
+  const marketAdmin = await owner.request.get(BASE_URL + "/api/admin/market-rates");
+  assert.equal(marketAdmin.status(), 200);
+  const marketAdminPayload = await marketAdmin.json();
+  assert.equal(marketAdminPayload.provider, "Metals.Dev");
+  const marketRefresh = await owner.request.post(BASE_URL + "/api/admin/market-rates/refresh", {data:{}});
+  assert.equal(marketRefresh.status(), 503, "Missing provider key must fail clearly without inventing rates.");
+  const saveBusinessRate = await owner.request.put(BASE_URL + "/api/admin/market-rates", {
+    data: {metal:"gold",businessRate:10000,businessRateBasis:"selected_purity",publicEnabled:true}
+  });
+  assert.equal(saveBusinessRate.status(), 200);
+  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator("#refresh-market-rates").waitFor();
+  assert.equal(await owner.locator(".market-rate-card").count(), 4);
+  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator("#gold-use-business-rate").waitFor();
+  await owner.locator("#gold-use-business-rate").click();
+  assert.equal(await owner.locator("#gold-bill-form input[name='ratePerGram']").inputValue(), "10000");
+  assert.equal(await owner.locator("#gold-bill-form select[name='rateBasis']").inputValue(), "selected_purity",
+    "The business rate must preserve its selected-purity basis when copied into a bill.");
+  assert.match(await owner.locator("#gold-bill-form input[name='rateSourceNote']").inputValue(), /Owner-approved/);
+  const publicMarketRates = await customer.request.get(BASE_URL + "/api/public/market-rates");
+  assert.equal(publicMarketRates.status(), 200);
+  assert.equal((await publicMarketRates.json()).rates.length, 0, "Business rates must not be misrepresented as live spot prices.");
+
+  // The owner records custom orders from in-store/WhatsApp conversations. No public order form is added.
+  const storyImageUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
+    multipart: { files: { name: "customer-design.png", mimeType: "image/png", buffer: Buffer.from("customer-design-image") } }
+  });
+  assert.equal(storyImageUpload.status(), 201);
+  const storyImageId = (await storyImageUpload.json()).media[0].id;
+  const storyVideoUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
+    multipart: { files: { name: "customer-making.webm", mimeType: "video/webm", buffer: Buffer.from("customer-making-video") } }
+  });
+  assert.equal(storyVideoUpload.status(), 201);
+  const storyVideoId = (await storyVideoUpload.json()).media[0].id;
+  const deniedStory = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
+    data: {
+      customerName:"Consent Missing",
+      customerPhone:"9876543212",
+      designTitle:"Story must remain private",
+      status:"completed",
+      publicConsent:false,
+      published:true
+    }
+  });
+  assert.equal(deniedStory.status(), 400, "Publishing without explicit consent must be rejected.");
+
+  const createCustomOrder = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
+    data: {
+      customerName:"Private Customer Name",
+      customerPhone:"9876543210",
+      customerDisplayName:"Customer from Bhimavaram",
+      designTitle:"Custom Temple Necklace",
+      designNotes:"Private design brief; never display publicly.",
+      status:"completed",
+      customerFeedback:"The finished custom necklace matched the approved design.",
+      imageMediaId:storyImageId,
+      videoMediaId:storyVideoId,
+      publicConsent:true,
+      published:true
+    }
+  });
+  assert.equal(createCustomOrder.status(), 201);
+  const publicStories = await customer.request.get(BASE_URL + "/api/public/customer-stories");
+  assert.equal(publicStories.status(), 200);
+  const publicStoriesPayload = await publicStories.json();
+  assert.equal(publicStoriesPayload.stats.customers, 1);
+  assert.equal(publicStoriesPayload.stats.completedOrders, 1);
+  assert.equal(publicStoriesPayload.stats.featuredStories, 1);
+  assert.equal(publicStoriesPayload.stories[0].customerLabel, "Customer from Bhimavaram");
+  assert.equal(publicStoriesPayload.stories[0].imageUrl, "/api/media/" + storyImageId);
+  assert.equal(publicStoriesPayload.stories[0].videoUrl, "/api/media/" + storyVideoId);
+  assert.equal((await owner.request.delete(BASE_URL + "/api/admin/media/" + storyImageId)).status(), 409,
+    "Media referenced by a customer story must not be moved to Trash.");
+  assert.equal(JSON.stringify(publicStoriesPayload).includes("Private Customer Name"), false);
+  assert.equal(JSON.stringify(publicStoriesPayload).includes("9876543210"), false);
+  const privateOrder = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
+    data: {
+      customerName:"Private Nonconsenting Customer",
+      customerPhone:"9876543211",
+      customerDisplayName:"Private",
+      designTitle:"Private Custom Bangle",
+      status:"completed",
+      publicConsent:false,
+      published:false
+    }
+  });
+  assert.equal(privateOrder.status(), 201);
+  const afterPrivateOrder = await customer.request.get(BASE_URL + "/api/public/customer-stories");
+  const afterPrivatePayload = await afterPrivateOrder.json();
+  assert.equal(afterPrivatePayload.stats.customers, 2, "Aggregate customer count includes completed private orders.");
+  assert.equal(afterPrivatePayload.stats.featuredStories, 1, "Non-consenting customer stories must not be published.");
+  assert.equal((await owner.request.get(BASE_URL + "/api/admin/custom-orders")).status(), 200);
+  const invalidStoryUpdate = await owner.request.put(BASE_URL + "/api/admin/custom-orders/" + (await createCustomOrder.json()).id, {
+    data: {
+      customerName:"Private Customer Name",customerPhone:"9876543210",customerDisplayName:"Customer",
+      designTitle:"Custom Temple Necklace",status:"completed",customerFeedback:"Still approved.",
+      imageMediaId:storyImageId,videoMediaId:storyVideoId,publicConsent:false,published:true
+    }
+  });
+  assert.equal(invalidStoryUpdate.status(), 400, "Updates must also enforce explicit customer consent.");
+  await owner.locator(".side-nav [data-page='custom-orders']").click();
+  await owner.locator("#custom-order-form").waitFor();
+  await owner.locator("#custom-order-form").getByText("Customer full name · private").waitFor();
+  await owner.locator("#page-content").getByText("Custom Temple Necklace").waitFor();
 
   // The calculator is an estimate-only tool: it must not expose the bill-save action.
   await owner.locator(".side-nav [data-page='gold']").click();
@@ -201,6 +342,10 @@ try {
   assert.equal(billPayload.bill.totalPaid, 15000);
   assert.equal(billPayload.bill.balanceDue, 77191.69);
   assert.equal(billPayload.bill.paymentStatus, "partial");
+  assert.equal(billPayload.bill.businessLogoMediaId, brandMediaId);
+  assert.equal(billPayload.bill.businessLogoUrl, "/api/media/" + brandMediaId);
+  assert.equal(billPayload.bill.businessBrandSubtitle, "JEWELLERY STUDIO");
+  assert.equal(billPayload.bill.businessBrandPrimaryColor, "#183b32");
   assert.equal(billPayload.bill.extraFields[0].label, "Exchange weight");
   const billId = billPayload.bill.id;
 
@@ -225,7 +370,13 @@ try {
   await owner.locator("#gold-bill-preview .invoice-paper").waitFor();
   await owner.locator("#gold-bill-preview").getByText("PAYMENT SUMMARY").waitFor();
   await owner.locator("#gold-bill-preview").getByText("PAYMENT ENTRIES").waitFor();
-  await owner.locator("#gold-bill-preview").getByText("QA-UPI-REF-001").waitFor();
+  await owner.locator("#gold-bill-preview").getByText("QA-UPI-REF-001",{exact:true}).waitFor();
+  assert.equal(await owner.locator("#gold-bill-preview .invoice-business-logo").getAttribute("src"), "/api/media/" + brandMediaId);
+  assert.equal(await owner.locator("#gold-bill-preview .invoice-business-copy .eyebrow").textContent(), "JEWELLERY STUDIO");
+  const clearCurrentBrandLogo = await owner.request.put(BASE_URL + "/api/admin/settings", {data:{profile:{brandLogoMediaId:""}}});
+  assert.equal(clearCurrentBrandLogo.status(), 200);
+  const trashBillLogo = await owner.request.delete(BASE_URL + "/api/admin/media/" + brandMediaId);
+  assert.equal(trashBillLogo.status(), 409, "A logo referenced by an issued bill snapshot must remain protected from Trash.");
   assert.deepEqual(ownerErrors, [], "Owner page should not raise JavaScript errors.");
 
   console.log(JSON.stringify({

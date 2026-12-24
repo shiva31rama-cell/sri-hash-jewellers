@@ -4,7 +4,7 @@ function readSavedDesigns() {
   try { const value=JSON.parse(localStorage.getItem("sri-hash-saved-designs")||"[]");return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==="string"))].slice(0,100):[]; }
   catch { return []; }
 }
-const state = { profile: null, products: [], services: [], locations: [], gallery: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
 let visitorKey = "";
 
 async function api(path, options = {}) {
@@ -101,29 +101,61 @@ function formatPhone(phone) {
 function applyProfile(profile) {
   state.profile = profile;
   const name = profile.businessName || "SRI HASH Jewellers";
-  document.title = `${name} | Jewellery, chosen with care`;
-  $("#brand-name").textContent = name.toUpperCase().replace(/JEWELLERS?$/i, "").trim() || "SRI HASH";
-  $("#footer-brand").textContent = $("#brand-name").textContent;
+  const brandText = name.toUpperCase().replace(/\s+JEWELLERS?$/i,"").trim() || name.toUpperCase();
+  document.title = `${name} | ${profile.tagline || "Jewellery, chosen with care"}`;
+  $("#brand-name").textContent = brandText;
+  $("#footer-brand").textContent = brandText;
+  $("#brand-subtitle").textContent = profile.brandSubtitle || "JEWELLERS";
+  $("#footer-brand-subtitle").textContent = profile.brandSubtitle || "JEWELLERS";
   $("#top-location").textContent = profile.address || "Bhimavaram, Andhra Pradesh";
   $("#top-hours").textContent = profile.hours || "Message us through our official channels";
   $("#hero-description").textContent = profile.description || "";
   $("#business-tagline").textContent = profile.tagline || "Thoughtful jewellery, personal service.";
   $("#footer-address").textContent = profile.address || "";
   $("#privacy-notice").textContent = profile.privacyNotice || "This website displays business-approved information and links to official communication channels. Do not send payment credentials or sensitive identity documents through social media.";
+  const primary = profile.brandPrimaryColor || "#233b32";
+  const accent = profile.brandAccentColor || "#b79a62";
+  document.documentElement.style.setProperty("--brand-primary",primary);
+  document.documentElement.style.setProperty("--brand-accent",accent);
+  $("#dynamic-theme-color")?.setAttribute("content",primary);
+  $("#dynamic-og-title")?.setAttribute("content",name);
+  $("#dynamic-og-description")?.setAttribute("content",profile.tagline||"Jewellery, chosen with care.");
+  if(profile.brandOgImageUrl) $("#dynamic-og-image")?.setAttribute("content",new URL(profile.brandOgImageUrl,location.origin).href);
+  if(profile.brandFaviconUrl) $("#dynamic-favicon")?.setAttribute("href",profile.brandFaviconUrl);
+  const useDarkLogo=document.documentElement.dataset.theme==="dark"&&profile.brandLogoDarkUrl;
+  const logoUrl=useDarkLogo||profile.brandLogoUrl||"";
+  for(const id of ["brand-logo","footer-brand-logo"]){
+    const logo=$("#"+id);if(!logo)continue;
+    logo.hidden=!logoUrl;
+    if(logoUrl)logo.src=logoUrl;
+  }
+  const phones=[
+    ["primary-phone-link",profile.primaryPhone||""],
+    ["secondary-phone-link",profile.secondaryPhone||""]
+  ];
+  for(const [id,phone] of phones){
+    const link=$("#"+id);if(!link)continue;
+    const digits=phoneForLink(phone);
+    link.hidden=!digits;
+    if(digits){link.href="tel:"+digits;link.textContent=formatPhone(phone);}
+  }
+  const email=$("#email-link");
+  if(email){email.hidden=!profile.email; if(profile.email){email.href="mailto:"+profile.email;email.textContent=profile.email;}}
   const whatsapp = phoneForLink(profile.whatsappNumber);
   const social = [
     ["whatsapp-link", whatsapp ? `https://wa.me/${whatsapp}` : ""],
     ["instagram-link", profile.instagramUrl || ""],
+    ["facebook-link", profile.facebookUrl || ""],
     ["youtube-link", profile.youtubeUrl || ""]
   ];
   for (const [id,href] of social) {
-    const link = $("#" + id);
+    const link = $("#"+id);
     if (!link) continue;
     link.hidden = !href;
     if (href) link.href = href;
   }
   $("#social-links").innerHTML = social.filter(([,href])=>href).map(([id,href]) =>
-    `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${id==="whatsapp-link"?"WhatsApp":id==="instagram-link"?"Instagram":"YouTube"} ↗</a>`
+    `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${id==="whatsapp-link"?"WhatsApp":id==="instagram-link"?"Instagram":id==="facebook-link"?"Facebook":"YouTube"} ↗</a>`
   ).join("");
   const review = $("#google-review-link");
   if (review && profile.googleReviewUrl) {
@@ -235,6 +267,26 @@ function renderServices() {
     <article class="service-card"><span class="service-number">0${index + 1} / SERVICE</span><div class="service-icon" aria-hidden="true">${iconSvg(iconMap[service.icon] || iconMap.default)}</div><h3>${escapeHtml(service.title)}</h3><p>${escapeHtml(service.description)}</p></article>
   `).join("") : '<p class="empty-state">Services will be updated soon. Contact us to discuss your requirements.</p>';
 }
+function renderMarketRates(data) {
+  const section=$("#market-rates");
+  const rates=data?.rates||[];
+  if(!section)return;
+  section.hidden=!data?.enabled||rates.length===0;
+  $("#market-rates-grid").innerHTML=rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join("");
+  $("#market-rates-note").textContent=rates.length?`Source: Metals.Dev spot data · Last fetched ${data.updatedAt||"time unavailable"}. This is not a guaranteed shop quotation.`:"";
+}
+function renderCustomerStories(data) {
+  const section=$("#customer-stories");
+  if(!section)return;
+  const stats=data?.stats||{},stories=data?.stories||[];
+  $("#customer-count").textContent=Number(stats.customers||0).toLocaleString("en-IN");
+  $("#completed-order-count").textContent=Number(stats.completedOrders||0).toLocaleString("en-IN");
+  $("#featured-story-count").textContent=Number(stats.featuredStories||0).toLocaleString("en-IN");
+  $("#customer-story-grid").innerHTML=stories.length?stories.map(story=>{
+    const media=story.videoUrl?`<video controls playsinline preload="metadata" poster="${escapeHtml(story.imageUrl||"")}"><source src="${escapeHtml(story.videoUrl)}" type="${escapeHtml(story.videoType||"video/mp4")}"></video>`:story.imageUrl?`<img src="${escapeHtml(story.imageUrl)}" alt="${escapeHtml(story.designTitle)}" loading="lazy">`:'<div class="customer-story-placeholder">✦</div>';
+    return `<article class="customer-story-card"><div class="customer-story-media">${media}</div><div class="customer-story-copy"><span>${escapeHtml(story.customerLabel||"Customer")}</span><h3>${escapeHtml(story.designTitle)}</h3><p>${escapeHtml(story.feedback||"A custom creation completed with our team.")}</p></div></article>`;
+  }).join(""):'<div class="empty-state">Customer creations and approved stories will appear here as the owner publishes them.</div>';
+}
 function renderGallery() {
   const section = $("#gallery");
   const host = $("#gallery-grid");
@@ -265,14 +317,16 @@ function renderLocations() {
   if (main?.phone && !state.profile?.primaryPhone) $("#visit-phone").textContent = main.phone;
 }
 const CUSTOMER_ROUTE_VIEWS = {
-  home: [".hero", ".intro-strip", "#brand-promotion", "#gold-quality", "#about"],
+  home: [".hero", ".intro-strip", "#brand-promotion", "#gold-quality", "#market-rates", "#about"],
   designs: ["#collection"],
   gallery: ["#gallery"],
+  stories: ["#customer-stories"],
   services: ["#services"],
   visit: ["#google-reviews", "#visit"]
 };
 const CUSTOMER_ROUTE_ALIASES = {
   home:"home", collection:"designs", designs:"designs", gallery:"gallery",
+  "customer-stories":"stories", stories:"stories",
   services:"services", "brand-promotion":"home", about:"home",
   "google-reviews":"visit", visit:"visit"
 };
@@ -295,6 +349,7 @@ function navigateCustomer(page, options = {}) {
   const main = $("#home");
   const visible = new Set(CUSTOMER_ROUTE_VIEWS[route].map(selector => $(selector, main)).filter(Boolean));
   [...main.children].forEach(child => { child.hidden = !visible.has(child); });
+  if(route==="home"&&!state.marketRates.length) $("#market-rates").hidden=true;
   document.body.dataset.customerPage = route;
   $$('a[href^="#"]').forEach(link => {
     const targetRoute = routeForCustomerHash(link.getAttribute("href"));
@@ -337,6 +392,10 @@ function setupNavigation() {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     localStorage.setItem("sri-hash-public-theme", next);
+    if(state.profile){
+      const logoUrl=next==="dark"&&state.profile.brandLogoDarkUrl?state.profile.brandLogoDarkUrl:state.profile.brandLogoUrl||"";
+      for(const id of ["brand-logo","footer-brand-logo"]){const logo=$("#"+id);if(logo){logo.hidden=!logoUrl;if(logoUrl)logo.src=logoUrl;}}
+    }
   });
   const toggle = $("#menu-toggle"), nav = $("#main-nav");
   toggle?.addEventListener("click", () => {
@@ -372,19 +431,24 @@ async function init() {
   updateSavedFilter();
   track("page_view", "/" + activeCustomerRoute);
   try {
-    const [profile, products, services, locations, gallery] = await Promise.all([
-      api("public/profile"), api("public/products"), api("public/services"), api("public/locations"), api("public/gallery")
+    const [profile, products, services, locations, gallery, marketRates, customerStories] = await Promise.all([
+      api("public/profile"), api("public/products"), api("public/services"), api("public/locations"), api("public/gallery"),
+      api("public/market-rates"), api("public/customer-stories")
     ]);
     applyProfile(profile.profile);
     state.products = products.products || [];
     state.services = services.services || [];
     state.locations = locations.locations || [];
     state.gallery = gallery.gallery || [];
+    state.marketRates = marketRates.rates || [];
+    state.customerStories = customerStories.stories || [];
     renderCategories();
     renderProducts();
     renderServices();
     renderLocations();
     renderGallery();
+    renderMarketRates(marketRates);
+    renderCustomerStories(customerStories);
   } catch (error) {
     $("#product-grid").innerHTML = '<div class="empty-state">The collection is temporarily unavailable. Please contact the team directly.</div>';
     $("#service-grid").innerHTML = '<p class="empty-state">Services could not be loaded. Please contact the team.</p>';

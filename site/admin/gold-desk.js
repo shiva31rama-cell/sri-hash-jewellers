@@ -2,6 +2,8 @@
   "use strict";
   let profile = {};
   let bills = [];
+  let marketRates = [];
+  let marketRatesConfigured = false;
   const root = document;
   const $ = (selector, scope = root) => scope.querySelector(selector);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
@@ -108,9 +110,14 @@
     return calc;
   }
   function render() {
-    return api("admin/settings").then(result=>{
+    return Promise.all([api("admin/settings"),api("admin/market-rates")]).then(([result,market])=>{
       profile=result.profile||{};
-      const rateText=profile.publicGoldEstimatorEnabled&&Number(profile.goldRate24k999)>0?rupees(profile.goldRate24k999)+" / g · 24K / 999 · last checked "+esc(profile.goldRateUpdatedAt||"not recorded"):"No public reference rate published.";
+      marketRates=market.rates||[];
+      marketRatesConfigured=Boolean(market.configured);
+      const goldRate=marketRates.find(item=>item.metal==="gold")||{};
+      const marketSpotText=goldRate.spotPrice?rupees(goldRate.spotPrice)+" / g":"Not refreshed";
+      const businessRateText=goldRate.businessRate?rupees(goldRate.businessRate)+" / g":"Not set";
+      const rateText="Market spot: "+marketSpotText+" · Shop rate: "+businessRateText;
       return '<div class="page-head"><div><div class="eyebrow">PRIVATE VALUATION WORKSPACE</div><h1>Gold desk</h1><p>Calculate gold value, compare pricing approaches and save owner-only estimates or future tax invoices.</p></div></div>'+
       '<div class="notice warning">This calculator does not test purity or certify hallmarking. Non-tax estimates are not GST invoices or assay reports. Current unregistered business profile means GST invoice creation remains locked.</div>'+
       '<div class="gold-desk-grid"><section class="panel editor-panel"><div class="panel-head"><div><h2>Create a gold estimate</h2><small>Server recalculates every saved bill</small></div><span class="pill">PRIVATE</span></div>'+
@@ -127,6 +134,7 @@
       '<label class="field"><span>Purity label · optional</span><input name="purityLabel" maxlength="60" placeholder="e.g. 22K / 916"></label>'+
       '<label class="field"><span>Gold rate basis</span><select name="rateBasis"><option value="24k999">24K / 999 reference rate</option><option value="selected_purity">Rate already matches selected purity</option></select></label>'+
       '<label class="field span-two"><span>Gold rate · ₹ per gram</span><input name="ratePerGram" type="number" min="0.01" step="0.01" required placeholder="Enter a verified reference rate"><small class="field-help">Do not apply purity twice. Select the second option when your rate is already for the chosen purity.</small></label>'+
+      '<div class="span-two market-rate-tools"><div><strong>Market reference</strong><small id="gold-market-rate-status">'+esc(rateText)+' · INR per gram</small></div><div><button class="secondary-btn" type="button" id="gold-use-market-rate">Use live spot</button> <button class="secondary-btn" type="button" id="gold-use-business-rate">Use shop rate</button></div></div>'+
       '<label class="field"><span>Wastage method</span><select name="wastageMode"><option value="none">No wastage</option><option value="weight_pct">Added gold weight (%)</option><option value="value_pct">Percentage of base gold value</option></select></label>'+
       '<label class="field"><span>Wastage percentage</span><input name="wastagePercent" type="number" min="0" max="100" step="0.01" value="0"></label>'+
       '<label class="field"><span>Making method</span><select name="makingMethod"><option value="per_gram">₹ per net gold gram</option><option value="percent">% of gold + wastage</option><option value="flat">Fixed amount per item</option></select></label>'+
@@ -162,7 +170,7 @@
       '<div class="gold-live-box span-two"><div class="gold-live-heading"><span>LIVE CALCULATION</span><strong id="gold-live-total">₹ —</strong></div><div id="gold-live-lines" class="gold-live-lines"></div><small id="gold-live-note">Enter weight, purity and rate to calculate.</small></div>'+
       '<div class="form-actions span-two"><button class="primary-btn" id="gold-save-button" type="submit">Save non-tax estimate</button><button class="secondary-btn" id="gold-reset" type="reset">Reset</button><span id="gold-save-status" class="subtle"></span></div></form></section>'+
       '<aside class="gold-side"><section class="panel"><div class="panel-head"><h2>10 calculation profiles</h2></div><div class="panel-body"><div id="gold-method-profiles" class="gold-profile-list"><div class="blank-state">Enter values to compare.</div></div></div></section>'+
-      '<section class="panel"><div class="panel-head"><h2>Public reference rate</h2></div><div class="panel-body"><p class="subtle">'+rateText+'</p><button class="secondary-btn" id="gold-settings-link" type="button">Manage rate and registration →</button></div></section>'+
+      '<section class="panel"><div class="panel-head"><h2>Live precious-metal references</h2></div><div class="panel-body"><p class="subtle">Gold spot: '+marketSpotText+'</p><p class="subtle">Owner business rate: '+businessRateText+'</p><p class="field-help">Market provider: Metals.Dev · INR per gram · fetched '+esc(goldRate.fetchedAt||"not yet")+'</p><button class="secondary-btn" id="gold-market-settings-link" type="button">Manage all metal rates →</button></div></section>'+
       '<section class="panel"><div class="panel-head"><h2>Purity & testing reference</h2></div><div class="panel-body gold-quick-guide"><p><strong>IS 1417:2016</strong><br>Gold fineness grades and markings.</p><p><strong>IS 1418:2009</strong><br>Gold determination by cupellation / Fire Assay.</p><p><strong>IS 15820:2024</strong><br>General requirements for Assaying and Hallmarking Centres.</p><p><strong>IS 17278:2019</strong><br>Refined gold and silver bars for good delivery; bullion reference, not jewellery hallmarking.</p><p><strong>HUID</strong><br>Six-character alphanumeric ID. Verify using BIS Care App.</p><a href="/#gold-quality" target="_blank" rel="noopener">Open public quality guide ↗</a></div></section></aside></div>'+
       '<section class="panel gold-history-panel"><div class="panel-head"><div><h2>Saved estimates and invoices</h2><small>Private to owner portal</small></div><div><button class="action-btn" id="gold-export">Export CSV ↓</button> <button class="action-btn" id="gold-refresh">Refresh ↻</button></div></div><div class="panel-body" id="gold-bill-history"><div class="blank-state">Loading saved bills…</div></div></section><div id="gold-bill-preview" class="gold-bill-preview" hidden></div>';
     });
@@ -273,7 +281,7 @@
     host.hidden=false;
     host.innerHTML='<div class="invoice-toolbar"><strong>'+esc(b.billNumber)+'</strong><div><button class="secondary-btn" id="gold-close">Close</button> <button class="secondary-btn" id="gold-image">Save image</button> <button class="primary-btn" id="gold-print">Print / Save PDF</button></div></div>'+
       (b.documentKind==="customer_bill"&&b.status==="issued"&&Number(b.balanceDue)>0?'<form id="gold-record-payment" class="panel form-grid" data-bill-id="'+esc(b.id)+'"><strong class="span-two">Record another payment · Outstanding '+rupees(b.balanceDue)+'</strong><label class="field"><span>Method</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Amount · ₹</span><input name="amount" type="number" min="0.01" max="'+Number(b.balanceDue)+'" step="0.01" required></label><label class="field"><span>Reference</span><input name="reference" maxlength="100"></label><label class="field"><span>Note</span><input name="note" maxlength="300"></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save payment</button></div></form>':'')+
-      '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'"><header class="invoice-heading"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessEmail?'<p>'+esc(b.businessEmail)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":b.documentKind==="customer_bill"?"CUSTOMER BILL":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
+      '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'" style="--invoice-brand-primary:'+esc(b.businessBrandPrimaryColor||"#233b32")+';--invoice-brand-accent:'+esc(b.businessBrandAccentColor||"#b79a62")+'"><header class="invoice-heading"><div class="invoice-business-block">'+(b.businessLogoUrl?'<img class="invoice-business-logo" src="'+esc(b.businessLogoUrl)+'" alt="'+esc(b.businessName||"Business")+' logo">':"")+'<div class="invoice-business-copy"><p class="eyebrow">'+esc(b.businessBrandSubtitle||"JEWELLERS")+'</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessEmail?'<p>'+esc(b.businessEmail)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div></div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":b.documentKind==="customer_bill"?"CUSTOMER BILL":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
       ((b.imageUrls&&b.imageUrls.length)?'<div class="invoice-photo-grid">'+b.imageUrls.slice(0,6).map((url,index)=>'<figure><img src="'+esc(url)+'" alt="Jewellery item view '+(index+1)+'"><figcaption>View '+(index+1)+'</figcaption></figure>').join("")+'</div>':(b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item">':""))+
       '<div class="invoice-two-col"><div><small>CUSTOMER</small><strong>'+esc(b.customerName||"Walk-in customer")+'</strong><span>'+esc(b.customerPhone||"")+'</span><span>'+esc(b.customerAddress||"")+'</span>'+(b.customerGstin?'<span>GSTIN: '+esc(b.customerGstin)+'</span>':"")+(b.deliveryAddress?'<span>Delivery: '+esc(b.deliveryAddress)+'</span>':"")+'</div><div><small>ITEM DETAILS</small><strong>'+esc(b.itemName)+'</strong><span>'+esc(b.itemDescription||"")+'</span>'+(b.hsnCode?'<span>HSN: '+esc(b.hsnCode)+'</span>':"")+'<span>Quantity: '+esc(String(b.quantity||1))+' '+esc(b.unit||"PCS")+'</span></div></div>'+
       '<div class="invoice-section-title">WEIGHT & PURITY</div>'+row("Gross weight",Number(b.grossWeight).toFixed(3)+" g")+row("Non-gold weight",Number(b.nonGoldWeight).toFixed(3)+" g")+row("Net gold weight",Number(b.netGoldWeight).toFixed(3)+" g")+row("Purity / fineness",b.purityLabel+" · "+Number(b.finenessPpt)+" ppt")+row("Fine-gold content",Number(b.fineGoldContent).toFixed(3)+" g")+row("Rate basis",b.rateBasis==="24k999"?"24K / 999 reference":"Selected-purity rate")+row("Rate per gram",rupees(b.ratePerGram))+
@@ -283,7 +291,7 @@
       ((b.payments&&b.payments.length)?'<div class="invoice-section-title">PAYMENT ENTRIES</div>'+b.payments.map(payment=>row(String(payment.method||"other").replace(/_/g," ").toUpperCase()+" · "+dateText(payment.received_at),rupees(payment.amount)+(payment.reference?" · Ref: "+payment.reference:"")+(payment.note?" · "+payment.note:""))).join(""):"")+
       ((b.extraFields&&b.extraFields.length)?'<div class="invoice-section-title">ADDITIONAL DETAILS</div>'+b.extraFields.map(field=>row(field.label,field.value)).join(""):"")+(b.huid?row("Owner-entered HUID",b.huid):"")+
       '<p class="invoice-disclaimer">'+esc(b.disclaimer)+'</p>'+(b.rateSourceNote?'<p class="invoice-disclaimer">Rate source: '+esc(b.rateSourceNote)+'</p>':"")+(b.notes?'<p class="invoice-disclaimer">Owner note: '+esc(b.notes)+'</p>':"")+
-      '<div class="invoice-signature"><span>Authorised signatory</span><div></div></div><footer>SRI HASH Jewellers · Generated in owner portal</footer></article>';
+      '<div class="invoice-signature"><span>Authorised signatory</span><div></div></div><footer>'+esc(b.businessName||"SRI HASH Jewellers")+' · Generated in owner portal</footer></article>';
     $("#gold-close").addEventListener("click",()=>{host.hidden=true;});
     $("#gold-record-payment")?.addEventListener("submit",recordPayment);
     $("#gold-image").addEventListener("click",exportBillImage);
@@ -331,6 +339,22 @@
     const billMode=options.mode==="bills";
     form.addEventListener("input",preview);form.addEventListener("change",preview);
     $("#gold-add-extra-field")?.addEventListener("click",()=>addExtraField());
+    const goldRate=marketRates.find(item=>item.metal==="gold")||{};
+    $("#gold-use-market-rate")?.addEventListener("click",()=>{
+      if(!goldRate.spotPrice){notify("Refresh live market rates first.");return;}
+      form.elements.ratePerGram.value=goldRate.spotPrice;
+      form.elements.rateBasis.value="24k999";
+      form.elements.rateSourceNote.value="Metals.Dev spot reference · "+(goldRate.sourceTimestamp||goldRate.fetchedAt||"timestamp unavailable");
+      preview();
+    });
+    $("#gold-use-business-rate")?.addEventListener("click",()=>{
+      if(!goldRate.businessRate){notify("Set the owner-approved gold business rate in Market rates first.");return;}
+      form.elements.ratePerGram.value=goldRate.businessRate;
+      form.elements.rateBasis.value=goldRate.businessRateBasis||"24k999";
+      form.elements.rateSourceNote.value=(goldRate.businessRateBasis==="selected_purity"?"Owner-approved rate already matching selected purity":"Owner-approved 24K / 999 business rate")+" · "+(goldRate.businessRateUpdatedAt||"date unavailable");
+      preview();
+    });
+    $("#gold-market-settings-link")?.addEventListener("click",()=>document.querySelector('[data-page="market-rates"]')?.click());
     $("#gold-extra-fields")?.addEventListener("click",event=>{
       const button=event.target.closest("[data-remove-extra-field]");
       if(button){button.closest("[data-extra-field]")?.remove();preview();}

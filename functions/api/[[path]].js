@@ -5,6 +5,7 @@ import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
 const PROFILE_DEFAULTS = {
   businessName: "SRI HASH Jewellers",
   tagline: "Thoughtful jewellery, personal service.",
+  brandSubtitle: "JEWELLERS",
   description: "Explore jewellery ideas, discuss a custom design and connect directly with our team. Every final specification and price is confirmed with you before an order is accepted.",
   primaryPhone: "8500004309",
   secondaryPhone: "8309535451",
@@ -31,7 +32,14 @@ const PROFILE_DEFAULTS = {
   goldRate24k999: "",
   goldRateUpdatedAt: "",
   hallmarkDisclosure: "",
-  privacyNotice: "We use the details you submit only to respond to your enquiry, manage your appointment or review your feedback. Please do not submit payment details or government identity documents through this website."
+  privacyNotice: "This website displays business-approved information and links to official communication channels. Do not send payment credentials or sensitive identity documents through social media.",
+  brandLogoMediaId: "",
+  brandLogoDarkMediaId: "",
+  brandFaviconMediaId: "",
+  brandOgImageMediaId: "",
+  brandPrimaryColor: "#233b32",
+  brandAccentColor: "#b79a62",
+  marketRatesPublic: true
 };
 const PROFILE_FIELDS = Object.keys(PROFILE_DEFAULTS);
 
@@ -53,7 +61,7 @@ async function getProfile(db) {
   const row = await db.prepare("SELECT value_json FROM settings WHERE key='profile'").first();
   return parseProfile(row?.value_json);
 }
-function publicProfile(profile) {
+async function publicProfile(db, profile) {
   const result = { ...profile };
   if (!result.gstinPublic) {
     result.registeredBusinessName = "";
@@ -71,6 +79,19 @@ function publicProfile(profile) {
   delete result.registeredAddress;
   delete result.businessState;
   delete result.businessStateCode;
+  delete result.marketRatesPublic;
+  const brandAssets = [
+    ["brandLogoMediaId","brandLogoUrl"],
+    ["brandLogoDarkMediaId","brandLogoDarkUrl"],
+    ["brandFaviconMediaId","brandFaviconUrl"],
+    ["brandOgImageMediaId","brandOgImageUrl"]
+  ];
+  for (const [idField,urlField] of brandAssets) {
+    const id=text(profile[idField],80);
+    const media=id?await db.prepare("SELECT id FROM media WHERE id=? AND visibility='public' AND deleted_at IS NULL AND content_type LIKE 'image/%'").bind(id).first():null;
+    result[urlField]=media?"/api/media/"+encodeURIComponent(media.id):"";
+    delete result[idField];
+  }
   return result;
 }
 function cleanProduct(row) {
@@ -185,8 +206,8 @@ async function storeMedia(env, file, visibility = "public") {
 }
 async function mediaReferenceCount(env, mediaId) {
   const usage = await env.DB.prepare(
-    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) + (SELECT COUNT(*) FROM gold_bills WHERE image_media_id=?) + (SELECT COUNT(*) FROM gold_bill_media WHERE media_id=?) AS n"
-  ).bind(mediaId,mediaId,mediaId,mediaId,mediaId).first();
+    "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) + (SELECT COUNT(*) FROM gold_bills WHERE image_media_id=?) + (SELECT COUNT(*) FROM gold_bill_media WHERE media_id=?) + (SELECT COUNT(*) FROM custom_orders WHERE image_media_id=? OR video_media_id=?) + (SELECT COUNT(*) FROM gold_bills WHERE json_extract(bill_json,'$.businessLogoMediaId')=?) + (SELECT COUNT(*) FROM settings WHERE key='profile' AND (json_extract(value_json,'$.brandLogoMediaId')=? OR json_extract(value_json,'$.brandLogoDarkMediaId')=? OR json_extract(value_json,'$.brandFaviconMediaId')=? OR json_extract(value_json,'$.brandOgImageMediaId')=?)) AS n"
+  ).bind(mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId,mediaId).first();
   return Number(usage?.n || 0);
 }
 async function moveMediaToTrash(env, mediaId) {
@@ -281,7 +302,7 @@ async function handleRequest({ request, env }) {
 
   if (path === "public/profile" && method === "GET") {
     const profile = await getProfile(env.DB);
-    return json({ profile: publicProfile(profile) }, 200, { "cache-control": "no-store" });
+    return json({ profile: await publicProfile(env.DB,profile) }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "public/products" && method === "GET") {
@@ -292,24 +313,39 @@ async function handleRequest({ request, env }) {
        WHERE p.published=1 AND (?='' OR p.category=?) AND (?='' OR lower(p.name || ' ' || p.category || ' ' || p.description) LIKE ?)
        ORDER BY p.sort_order ASC, p.created_at DESC LIMIT 100`
     ).bind(category, category, search, `%${search}%`));
-    return json({ products: data.map(cleanProduct) }, 200, { "cache-control": "public, max-age=60" });
+    return json({ products: data.map(cleanProduct) }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "public/services" && method === "GET") {
     const data = await rows(env.DB.prepare("SELECT * FROM services WHERE published=1 ORDER BY sort_order ASC, title ASC"));
-    return json({ services: data.map(cleanService) }, 200, { "cache-control": "public, max-age=60" });
+    return json({ services: data.map(cleanService) }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "public/locations" && method === "GET") {
     const data = await rows(env.DB.prepare("SELECT * FROM locations WHERE published=1 ORDER BY sort_order ASC, title ASC"));
-    return json({ locations: data.map(cleanLocation) }, 200, { "cache-control": "public, max-age=60" });
+    return json({ locations: data.map(cleanLocation) }, 200, { "cache-control": "no-store" });
+  }
+
+  if (path === "public/market-rates" && method === "GET") {
+    const profile=await getProfile(env.DB);
+    if(!profile.marketRatesPublic) return json({rates:[],enabled:false,updatedAt:""},200,{"cache-control":"no-store"});
+    const data=await rows(env.DB.prepare("SELECT metal,spot_inr_per_gram,source,source_timestamp,fetched_at FROM metal_rates WHERE public_enabled=1 AND spot_inr_per_gram IS NOT NULL ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
+    return json({enabled:true,rates:data.map(item=>({metal:item.metal,pricePerGram:Number(item.spot_inr_per_gram),currency:"INR",unit:"g",source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at})),updatedAt:data.reduce((latest,item)=>item.fetched_at>latest?item.fetched_at:latest,"")},200,{"cache-control":"no-store"});
+  }
+
+  if (path === "public/customer-stories" && method === "GET") {
+    const [stats,data]=await Promise.all([
+      env.DB.prepare("SELECT COUNT(DISTINCT customer_phone) AS customers,COUNT(*) AS completed_orders FROM custom_orders WHERE status='completed'").first(),
+      rows(env.DB.prepare("SELECT o.id,o.customer_display_name,o.design_title,o.customer_feedback,o.created_at,im.id AS image_id,vm.id AS video_id,vm.content_type AS video_type FROM custom_orders o LEFT JOIN media im ON im.id=o.image_media_id AND im.visibility='public' AND im.deleted_at IS NULL LEFT JOIN media vm ON vm.id=o.video_media_id AND vm.visibility='public' AND vm.deleted_at IS NULL WHERE o.status='completed' AND o.public_consent=1 AND o.published=1 ORDER BY o.updated_at DESC LIMIT 24"))
+    ]);
+    return json({stats:{customers:Number(stats?.customers||0),completedOrders:Number(stats?.completed_orders||0),featuredStories:data.length},stories:data.map(item=>({id:item.id,customerLabel:item.customer_display_name,designTitle:item.design_title,feedback:item.customer_feedback,createdAt:item.created_at,imageUrl:item.image_id?"/api/media/"+item.image_id:"",videoUrl:item.video_id?"/api/media/"+item.video_id:"",videoType:item.video_type||""}))},200,{"cache-control":"no-store"});
   }
 
   if (path === "public/gallery" && method === "GET") {
     const data = await rows(env.DB.prepare(
       "SELECT g.id,g.title,g.caption,g.sort_order,m.id AS media_id,m.content_type FROM gallery_items g JOIN media m ON m.id=g.media_id WHERE g.published=1 AND m.visibility='public' AND m.deleted_at IS NULL ORDER BY g.sort_order ASC,g.created_at DESC LIMIT 30"
     ));
-    return json({ gallery: data.map(item => ({ id:item.id,title:item.title,caption:item.caption,contentType:item.content_type,url:`/api/media/${item.media_id}` })) }, 200, { "cache-control":"public, max-age=60" });
+    return json({ gallery: data.map(item => ({ id:item.id,title:item.title,caption:item.caption,contentType:item.content_type,url:`/api/media/${item.media_id}` })) }, 200, { "cache-control":"no-store" });
   }
 
   if (path === "analytics" && method === "POST") {
@@ -376,14 +412,18 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/dashboard" && method === "GET") {
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const [views,visitors,products,gallery,bills,media,eventTotals] = await Promise.all([
+      const [views,visitors,products,gallery,bills,media,eventTotals,customOrders,completedCustomOrders,completedCustomCustomers,featuredCustomerStories] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
         env.DB.prepare("SELECT COUNT(DISTINCT visitor_key) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE published=1").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM gallery_items WHERE published=1").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM gold_bills").first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM media WHERE deleted_at IS NULL").first(),
-        env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type ORDER BY total DESC").bind(since).all()
+        env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type ORDER BY total DESC").bind(since).all(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM custom_orders").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM custom_orders WHERE status='completed'").first(),
+        env.DB.prepare("SELECT COUNT(DISTINCT customer_phone) AS n FROM custom_orders WHERE status='completed'").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM custom_orders WHERE status='completed' AND public_consent=1 AND published=1").first()
       ]);
       return json({
         stats:{
@@ -392,10 +432,57 @@ async function handleRequest({ request, env }) {
           publishedProducts:Number(products?.n||0),
           publishedGallery:Number(gallery?.n||0),
           totalBills:Number(bills?.n||0),
-          activeMedia:Number(media?.n||0)
+          activeMedia:Number(media?.n||0),
+          customOrders:Number(customOrders?.n||0),
+          completedCustomOrders:Number(completedCustomOrders?.n||0),
+          completedCustomCustomers:Number(completedCustomCustomers?.n||0),
+          featuredCustomerStories:Number(featuredCustomerStories?.n||0)
         },
         eventTotals:eventTotals.results||[]
       });
+    }
+
+    if (path === "admin/market-rates" && method === "GET") {
+      const data=await rows(env.DB.prepare("SELECT * FROM metal_rates ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
+      return json({rates:data.map(item=>({metal:item.metal,spotPrice:item.spot_inr_per_gram===null?null:Number(item.spot_inr_per_gram),businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"Metals.Dev",configured:Boolean(env.METALS_DEV_API_KEY)});
+    }
+    if (path === "admin/market-rates/refresh" && method === "POST") {
+      if(!env.METALS_DEV_API_KEY) return fail("Add the METALS_DEV_API_KEY secret to enable live market-rate refresh.",503,"MARKET_PROVIDER_NOT_CONFIGURED");
+      let response,payload;
+      try {
+        const endpoint=new URL("https://api.metals.dev/v1/latest");
+        endpoint.searchParams.set("api_key",env.METALS_DEV_API_KEY);
+        endpoint.searchParams.set("currency","INR");
+        endpoint.searchParams.set("unit","g");
+        response=await fetch(endpoint.toString(),{headers:{accept:"application/json"},signal:AbortSignal.timeout(12000)});
+        payload=await response.json();
+      } catch {
+        return fail("Live market-rate provider could not be reached. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_UNAVAILABLE");
+      }
+      const sourceDate=Date.parse(payload?.timestamp);
+      if(!response.ok || payload?.status!=="success" || payload?.currency!=="INR" || payload?.unit!=="g" || !payload?.metals || !Number.isFinite(sourceDate)) return fail("The market-rate provider returned an invalid or unexpected response. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_INVALID");
+      const sourceTimestamp=text(payload.timestamp,80),fetchedAt=nowIso(),updates=[];
+      for(const metal of ["gold","silver","platinum","palladium"]) {
+        const price=Number(payload.metals[metal]);
+        if(!Number.isFinite(price)||price<=0) continue;
+        updates.push(env.DB.prepare("UPDATE metal_rates SET spot_inr_per_gram=?,source='Metals.Dev spot',source_timestamp=?,fetched_at=?,updated_at=? WHERE metal=?").bind(price,sourceTimestamp,fetchedAt,fetchedAt,metal));
+      }
+      if(updates.length!==4) return fail("The provider did not return all four expected metal prices. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_INCOMPLETE");
+      await env.DB.batch(updates);
+      return json({ok:true,provider:"Metals.Dev",currency:"INR",unit:"g",sourceTimestamp,fetchedAt});
+    }
+    if (path === "admin/market-rates" && method === "PUT") {
+      const data=await readJson(request,4000),metal=text(data.metal,20).toLowerCase();
+      if(!["gold","silver","platinum","palladium"].includes(metal)) return jsonBodyError("Select a supported precious metal.");
+      const raw=data.businessRate,businessRate=raw===""||raw===null?null:Number(raw);
+      if(businessRate!==null&&(!Number.isFinite(businessRate)||businessRate<=0||businessRate>100000000)) return jsonBodyError("Enter a valid business rate per gram.");
+      if(typeof data.publicEnabled!=="boolean") return jsonBodyError("publicEnabled must be a boolean.");
+      const basis=data.businessRateBasis||"24k999";
+      if(!["24k999","selected_purity"].includes(basis)) return jsonBodyError("Choose a supported business-rate purity basis.");
+      const publicEnabled=data.publicEnabled,now=nowIso();
+      await env.DB.prepare("UPDATE metal_rates SET business_inr_per_gram=?,business_rate_basis=?,business_rate_updated_at=?,public_enabled=?,updated_at=? WHERE metal=?")
+        .bind(businessRate,basis,businessRate===null?"":now,publicEnabled?1:0,now,metal).run();
+      return json({ok:true,metal,businessRate,businessRateBasis:basis,publicEnabled});
     }
 
     if (path === "admin/analytics" && method === "GET") {
@@ -420,7 +507,7 @@ async function handleRequest({ request, env }) {
       const next = { ...current };
       for (const key of PROFILE_FIELDS) {
         if (Object.prototype.hasOwnProperty.call(input, key)) {
-          if (["gstinPublic","gstRegistered","publicGoldEstimatorEnabled"].includes(key)) next[key] = Boolean(input[key]);
+          if (["gstinPublic","gstRegistered","publicGoldEstimatorEnabled","marketRatesPublic"].includes(key)) next[key] = input[key] === true;
           else if (key === "goldRate24k999") next[key] = input[key] === "" || input[key] === null ? "" : Number(input[key]);
           else next[key] = text(input[key], key === "description" || key === "privacyNotice" ? 1800 : 500);
         }
@@ -438,6 +525,15 @@ async function handleRequest({ request, env }) {
       if (next.publicGoldEstimatorEnabled && (!Number.isFinite(Number(next.goldRate24k999)) || Number(next.goldRate24k999) <= 0)) return jsonBodyError("Enter a valid 24K / 999 rate before publishing it to the customer calculator.");
       if (next.publicGoldEstimatorEnabled && !/^\d{4}-\d{2}-\d{2}$/.test(String(next.goldRateUpdatedAt || ""))) return jsonBodyError("Enter the date when the published gold rate was last checked.");
       if (next.goldRate24k999 !== "" && (!Number.isFinite(Number(next.goldRate24k999)) || Number(next.goldRate24k999) < 0 || Number(next.goldRate24k999) > 100000000)) return jsonBodyError("Enter a valid positive 24K / 999 reference rate.");
+      for (const key of ["brandPrimaryColor","brandAccentColor"]) {
+        if (!/^#[0-9a-fA-F]{6}$/.test(String(next[key]||""))) return jsonBodyError(key+" must be a six-digit hexadecimal colour.");
+      }
+      for (const key of ["brandLogoMediaId","brandLogoDarkMediaId","brandFaviconMediaId","brandOgImageMediaId"]) {
+        if (next[key]) {
+          const asset=await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public' AND deleted_at IS NULL AND content_type LIKE 'image/%'").bind(next[key]).first();
+          if(!asset) return jsonBodyError("Choose an active public image from the media library for "+key+".");
+        }
+      }
       if (next.gstRegistered) {
         if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(next.gstin)) return jsonBodyError("Enter a structurally valid GSTIN before confirming GST registration.");
         if (!next.registeredBusinessName || !next.registeredAddress || !next.businessState || !/^[0-9]{2}$/.test(next.businessStateCode)) return jsonBodyError("Complete the registered legal name, registered address, state and state code before confirming GST registration.");
@@ -445,6 +541,56 @@ async function handleRequest({ request, env }) {
       await env.DB.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES('profile',?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at")
         .bind(JSON.stringify(next), nowIso()).run();
       return json({ ok: true, profile: next });
+    }
+
+    if (path === "admin/custom-orders" && method === "GET") {
+      const data=await rows(env.DB.prepare("SELECT o.*,im.file_name AS image_name,vm.file_name AS video_name FROM custom_orders o LEFT JOIN media im ON im.id=o.image_media_id LEFT JOIN media vm ON vm.id=o.video_media_id ORDER BY o.created_at DESC LIMIT 300"));
+      return json({orders:data.map(item=>({...item,publicConsent:Boolean(item.public_consent),published:Boolean(item.published),imageUrl:item.image_media_id?"/api/media/"+item.image_media_id:"",videoUrl:item.video_media_id?"/api/media/"+item.video_media_id:""}))});
+    }
+    if (path === "admin/custom-orders" && method === "POST") {
+      const data=await readJson(request,12000);
+      const customerName=validateText(data.customerName,120,"Customer name",true),customerPhone=normalisePhone(validateText(data.customerPhone,20,"Customer phone",true));
+      const designTitle=validateText(data.designTitle,160,"Design title",true);
+      if(!validPhone(customerPhone)) return jsonBodyError("Enter a valid customer phone number.");
+      const statusName=data.status;
+      if(!["enquiry","accepted","in_progress","completed","cancelled"].includes(data.status)) return jsonBodyError("Select a valid custom-order status.");
+      if(typeof data.publicConsent!=="boolean"||typeof data.published!=="boolean") return jsonBodyError("Customer consent and publication state must be explicit boolean values.");
+      const publicConsent=data.publicConsent===true,published=data.published===true;
+      if(published&&(!publicConsent||statusName!=="completed")) return jsonBodyError("A public customer story requires completed work and the customer's explicit permission.");
+      const imageId=text(data.imageMediaId,80),videoId=text(data.videoMediaId,80);
+      for(const [mediaId,type] of [[imageId,"image/"],[videoId,"video/"]]) if(mediaId) {
+        const media=await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public' AND deleted_at IS NULL AND content_type LIKE ?").bind(mediaId,type+"%").first();
+        if(!media) return jsonBodyError("Select an active public "+type.slice(0,-1)+" from the media library.");
+      }
+      const id=newId("ord"),now=nowIso();
+      await env.DB.prepare("INSERT INTO custom_orders(id,customer_name,customer_phone,customer_display_name,design_title,design_notes,status,customer_feedback,image_media_id,video_media_id,public_consent,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(id,customerName,customerPhone,text(data.customerDisplayName,100)||"Customer",designTitle,text(data.designNotes,1200),statusName,text(data.customerFeedback,1200),imageId||null,videoId||null,publicConsent?1:0,published?1:0,now,now).run();
+      return json({ok:true,id},201);
+    }
+    if (path.startsWith("admin/custom-orders/") && method === "PUT") {
+      const id=decodeURIComponent(path.split("/")[2]||""),data=await readJson(request,12000);
+      const customerName=validateText(data.customerName,120,"Customer name",true),customerPhone=normalisePhone(validateText(data.customerPhone,20,"Customer phone",true));
+      const designTitle=validateText(data.designTitle,160,"Design title",true);
+      if(!validPhone(customerPhone)) return jsonBodyError("Enter a valid customer phone number.");
+      const statusName=data.status;
+      if(!["enquiry","accepted","in_progress","completed","cancelled"].includes(data.status)) return jsonBodyError("Select a valid custom-order status.");
+      if(typeof data.publicConsent!=="boolean"||typeof data.published!=="boolean") return jsonBodyError("Customer consent and publication state must be explicit boolean values.");
+      const publicConsent=data.publicConsent===true,published=data.published===true;
+      if(published&&(!publicConsent||statusName!=="completed")) return jsonBodyError("A public customer story requires completed work and the customer's explicit permission.");
+      const imageId=text(data.imageMediaId,80),videoId=text(data.videoMediaId,80);
+      for(const [mediaId,type] of [[imageId,"image/"],[videoId,"video/"]]) if(mediaId) {
+        const media=await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public' AND deleted_at IS NULL AND content_type LIKE ?").bind(mediaId,type+"%").first();
+        if(!media) return jsonBodyError("Select an active public "+type.slice(0,-1)+" from the media library.");
+      }
+      const updated=await env.DB.prepare("UPDATE custom_orders SET customer_name=?,customer_phone=?,customer_display_name=?,design_title=?,design_notes=?,status=?,customer_feedback=?,image_media_id=?,video_media_id=?,public_consent=?,published=?,updated_at=? WHERE id=?")
+        .bind(customerName,customerPhone,text(data.customerDisplayName,100)||"Customer",designTitle,text(data.designNotes,1200),statusName,text(data.customerFeedback,1200),imageId||null,videoId||null,publicConsent?1:0,published?1:0,nowIso(),id).run();
+      if(!updated.meta?.changes) return fail("Custom order not found.",404,"NOT_FOUND");
+      return json({ok:true});
+    }
+    if (path.startsWith("admin/custom-orders/") && method === "DELETE") {
+      const deleted=await env.DB.prepare("DELETE FROM custom_orders WHERE id=?").bind(decodeURIComponent(path.split("/")[2]||"")).run();
+      if(!deleted.meta?.changes) return fail("Custom order not found.",404,"NOT_FOUND");
+      return json({ok:true});
     }
 
     if (path === "admin/products" && method === "GET") {
@@ -833,6 +979,11 @@ async function handleRequest({ request, env }) {
         documentKind:calculated.documentKind,
         status:"issued",
         businessName:calculated.gstEnabled?profile.registeredBusinessName:profile.businessName,
+        businessBrandSubtitle:profile.brandSubtitle||"JEWELLERS",
+        businessBrandPrimaryColor:profile.brandPrimaryColor||"#233b32",
+        businessBrandAccentColor:profile.brandAccentColor||"#b79a62",
+        businessLogoMediaId:profile.brandLogoMediaId||null,
+        businessLogoUrl:profile.brandLogoMediaId?"/api/media/"+encodeURIComponent(profile.brandLogoMediaId):"",
         businessAddress:calculated.gstEnabled?profile.registeredAddress:profile.address,
         businessPhone:profile.primaryPhone,
         businessEmail:profile.email,

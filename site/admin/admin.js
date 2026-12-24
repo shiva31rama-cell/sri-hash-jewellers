@@ -1,14 +1,14 @@
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], customOrders: [], marketRates: [], dashboard: null, analytics: null, reviews: [] };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
-  ["services","Services","sparkles"],["locations","Locations","map-pin"],
-  ["gold","Gold calculator","calculator"],["bills","Bill creation","file-text"],
+  ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
+  ["market-rates","Market rates","chart"],["gold","Gold calculator","calculator"],["bills","Bill creation","file-text"],
   ["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","products","gold","bills"];
-const MOBILE_MORE=["gallery","services","locations","reviews","media","analytics","settings"];
+const MOBILE_MORE=["gallery","services","locations","custom-orders","market-rates","reviews","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -81,8 +81,8 @@ function renderAuth(mode = "login", message = "") {
 function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
-    ["STOREFRONT",["products","gallery","services","locations"]],
-    ["BILLING",["gold","bills"]],
+    ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
+    ["BILLING",["market-rates","gold","bills"]],
     ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
   ];
   const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
@@ -172,11 +172,16 @@ function renderDashboard() {
       <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Session IDs, not people</div></article>
       <article class="stat-card"><div class="stat-label">Published designs</div><div class="stat-value">${Number(stats.publishedProducts||0).toLocaleString("en-IN")}</div><div class="stat-foot">Customer-facing catalogue</div></article>
       <article class="stat-card"><div class="stat-label">Saved bills</div><div class="stat-value">${Number(stats.totalBills||0).toLocaleString("en-IN")}</div><div class="stat-foot">Private estimates and customer bills</div></article>
+      <article class="stat-card"><div class="stat-label">Customers with completed custom work</div><div class="stat-value">${Number(stats.completedCustomCustomers||0).toLocaleString("en-IN")}</div><div class="stat-foot">Distinct customer phone records</div></article>
+      <article class="stat-card"><div class="stat-label">Completed custom orders</div><div class="stat-value">${Number(stats.completedCustomOrders||0).toLocaleString("en-IN")}</div><div class="stat-foot">Recorded in the owner workspace</div></article>
+      <article class="stat-card"><div class="stat-label">Featured customer stories</div><div class="stat-value">${Number(stats.featuredCustomerStories||0).toLocaleString("en-IN")}</div><div class="stat-foot">Published with customer permission</div></article>
     </div>
     <div class="dashboard-grid">
       <section class="panel"><div class="panel-head"><h2>Owner workspace</h2><small>Quick access</small></div><div class="panel-body"><div class="item-list">
         <div class="list-item"><div><div class="item-title">Jewellery catalogue</div><div class="item-meta">Add, edit, publish or hide designs.</div></div><button class="action-btn" data-open-page="products">Manage</button></div>
         <div class="list-item"><div><div class="item-title">Media library</div><div class="item-meta">Manage photographs and business assets.</div></div><button class="action-btn" data-open-page="media">Open</button></div>
+        <div class="list-item"><div><div class="item-title">Live metal rates</div><div class="item-meta">Refresh spot references and set business rates.</div></div><button class="action-btn" data-open-page="market-rates">Manage</button></div>
+        <div class="list-item"><div><div class="item-title">Custom orders & customer stories</div><div class="item-meta">Track customer design work and publish approved photos/videos.</div></div><button class="action-btn" data-open-page="custom-orders">Manage</button></div>
         <div class="list-item"><div><div class="item-title">Gold calculator</div><div class="item-meta">Estimate metal value without creating a bill.</div></div><button class="action-btn" data-open-page="gold">Calculate</button></div>
         <div class="list-item"><div><div class="item-title">Customer bill creation</div><div class="item-meta">Record customer, item, photos and payments.</div></div><button class="action-btn" data-open-page="bills">Create bill</button></div>
       </div></div></section>
@@ -410,34 +415,142 @@ function bindGalleryForm() {
     }
   }));
 }
+function renderMarketRates() {
+  const configured=Boolean(state.marketRatesConfigured);
+  const cards=state.marketRates.map(rate=>`<article class="panel market-rate-card"><div class="panel-head"><div><h2>${esc(nice(rate.metal))}</h2><small>${esc(rate.source||"Metals.Dev spot")}</small></div><span class="pill">${rate.fetchedAt?"Cached":"Not refreshed"}</span></div><div class="panel-body"><div class="market-spot"><span>Market reference · INR / g</span><strong>${rate.spotPrice?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(rate.spotPrice):"—"}</strong><small>Provider timestamp: ${esc(rate.sourceTimestamp||"Not available")}</small><small>Fetched: ${esc(rate.fetchedAt||"Never")}</small></div><label class="field"><span>Business rate · ₹ per gram</span><input type="number" min="0.01" step="0.01" data-business-rate="${esc(rate.metal)}" value="${rate.businessRate??""}" placeholder="Owner-approved rate"></label>${rate.metal==="gold"?`<label class="field"><span>Gold business-rate basis</span><select data-rate-basis="gold"><option value="24k999" ${(rate.businessRateBasis||"24k999")==="24k999"?"selected":""}>24K / 999 reference</option><option value="selected_purity" ${rate.businessRateBasis==="selected_purity"?"selected":""}>Already matches selected purity</option></select></label>`:""}<label class="checkline"><input type="checkbox" data-public-rate="${esc(rate.metal)}" ${rate.publicEnabled?"checked":""}> Show this metal on the customer website</label><small class="field-help">Business rate last updated: ${esc(rate.businessRateUpdatedAt||"Not set")}</small><button class="primary-btn" type="button" data-save-metal="${esc(rate.metal)}">Save ${esc(nice(rate.metal))} settings</button></div></article>`).join("");
+  return pageHeader("MARKET DATA","Precious-metal rates","Refresh live spot references, set the shop's own applied rates and choose which metals customers can see.",'<button class="primary-btn" type="button" id="refresh-market-rates">Refresh live rates ↻</button>')+
+    (configured?"":'<div class="notice warning">Live refresh is not configured. Add the METALS_DEV_API_KEY secret in Cloudflare Worker settings. The free plan currently allows 100 requests per month; use manual refresh to conserve quota.</div>')+
+    '<div class="notice">Market spot is a reference only. The business rate is the rate the owner chooses to use in billing. A saved bill keeps its original rate snapshot even when market prices change.</div>'+
+    '<div class="market-rate-grid">'+(cards||'<div class="blank-state">No rate records are available. Apply the latest database migration first.</div>')+'</div>';
+}
+function bindMarketRates() {
+  $("#refresh-market-rates")?.addEventListener("click",async event=>{
+    const button=event.currentTarget;button.disabled=true;button.textContent="Refreshing…";
+    try{await api("admin/market-rates/refresh",{method:"POST",body:"{}"});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify("Live metal reference rates refreshed.");}
+    catch(error){notify(error.message);}
+    finally{button.disabled=false;button.textContent="Refresh live rates ↻";}
+  });
+  root.querySelectorAll("[data-save-metal]").forEach(button=>button.addEventListener("click",async()=>{
+    const metal=button.dataset.saveMetal,rate=$(`[data-business-rate="${metal}"]`)?.value||"",publicEnabled=$(`[data-public-rate="${metal}"]`)?.checked||false,businessRateBasis=$(`[data-rate-basis="${metal}"]`)?.value||"24k999";
+    try{await api("admin/market-rates",{method:"PUT",body:JSON.stringify({metal,businessRate:rate,businessRateBasis,publicEnabled})});const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;$("#page-content").innerHTML=renderMarketRates();bindMarketRates();notify(nice(metal)+" settings saved.");}
+    catch(error){notify(error.message);}
+  }));
+}
+function renderCustomOrders() {
+  const imageOptions=state.media.filter(item=>item.visibility==="public"&&item.content_type.startsWith("image/")).map(item=>`<option value="${esc(item.id)}">${esc(item.file_name)}</option>`).join("");
+  const videoOptions=state.media.filter(item=>item.visibility==="public"&&item.content_type.startsWith("video/")).map(item=>`<option value="${esc(item.id)}">${esc(item.file_name)}</option>`).join("");
+  const orders=state.customOrders||[];
+  const completed=orders.filter(item=>item.status==="completed").length;
+  const stories=orders.filter(item=>item.status==="completed"&&item.public_consent&&item.published).length;
+  const rows=orders.map(item=>`<article class="list-item"><div><div class="item-title">${esc(item.design_title)} · ${esc(item.customer_name)}</div><div class="item-meta">${esc(item.customer_phone)} · ${esc(nice(item.status))} · ${item.published?"Published customer story":"Private record"}</div></div><div class="list-actions"><button class="action-btn" type="button" data-edit-custom-order="${esc(item.id)}">Edit</button><button class="action-btn danger" type="button" data-delete-custom-order="${esc(item.id)}">Delete</button></div></article>`).join("");
+  return pageHeader("CUSTOMER RELATIONSHIPS","Custom orders & stories","Record bespoke jewellery work handled through the shop, WhatsApp or in person. Only completed work with explicit customer permission can be published.")+
+    `<div class="stat-grid"><article class="stat-card"><div class="stat-label">Recorded custom orders</div><div class="stat-value">${orders.length}</div><div class="stat-foot">All statuses</div></article><article class="stat-card"><div class="stat-label">Completed orders</div><div class="stat-value">${completed}</div><div class="stat-foot">Based on owner records</div></article><article class="stat-card"><div class="stat-label">Published stories</div><div class="stat-value">${stories}</div><div class="stat-foot">Customer consent recorded</div></article></div>
+    <section class="panel editor-panel"><div class="panel-head"><h2 id="custom-order-form-title">Add a custom order / customer story</h2><small>Internal customer details stay private</small></div><form id="custom-order-form" class="form-grid"><input type="hidden" name="id">
+      <label class="field"><span>Customer full name · private</span><input name="customerName" maxlength="120" required></label>
+      <label class="field"><span>Customer phone · private</span><input name="customerPhone" type="tel" maxlength="20" required></label>
+      <label class="field"><span>Public display label</span><input name="customerDisplayName" maxlength="100" value="Customer" placeholder="e.g. Customer from Bhimavaram"></label>
+      <label class="field"><span>Design / custom work title</span><input name="designTitle" maxlength="160" required></label>
+      <label class="field"><span>Order status</span><select name="status"><option value="enquiry">Enquiry</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
+      <label class="field"><span>Customer photo / design image</span><select name="imageMediaId"><option value="">No image</option>${imageOptions}</select></label>
+      <label class="field"><span>Customer video / making video</span><select name="videoMediaId"><option value="">No video</option>${videoOptions}</select></label>
+      <label class="field span-two"><span>Private design notes</span><textarea name="designNotes" maxlength="1200" rows="2"></textarea></label>
+      <label class="field span-two"><span>Customer feedback · approved wording only</span><textarea name="customerFeedback" maxlength="1200" rows="3"></textarea></label>
+      <label class="checkline span-two"><input name="publicConsent" type="checkbox"> Customer explicitly agreed to publish their selected story, feedback and attached media</label>
+      <label class="checkline span-two"><input name="published" type="checkbox"> Publish this story on the customer website (requires completed status and consent)</label>
+      <div class="notice span-two">Upload images and videos first in Media library, then select them here. Do not publish a customer's name, face, voice, feedback or private order information without permission.</div>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save custom order</button><button class="secondary-btn" type="reset" id="reset-custom-order">Reset form</button></div>
+    </form></section>
+    <section class="panel"><div class="panel-head"><h2>Custom order records</h2><small>${orders.length} records</small></div><div class="panel-body"><div class="item-list">${rows||'<div class="blank-state">No custom orders recorded yet.</div>'}</div></div></section>`;
+}
+function bindCustomOrders() {
+  const form=$("#custom-order-form");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());
+    values.publicConsent=form.elements.publicConsent.checked;values.published=form.elements.published.checked;
+    const id=values.id;delete values.id;
+    try{if(id)await api("admin/custom-orders/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify(values)});else await api("admin/custom-orders",{method:"POST",body:JSON.stringify(values)});notify("Custom order saved.");navigate("custom-orders");}
+    catch(error){notify(error.message);}
+  });
+  $("#reset-custom-order")?.addEventListener("click",()=>{form.elements.id.value="";$("#custom-order-form-title").textContent="Add a custom order / customer story";});
+  root.querySelectorAll("[data-edit-custom-order]").forEach(button=>button.addEventListener("click",()=>{
+    const item=state.customOrders.find(row=>row.id===button.dataset.editCustomOrder);if(!item)return;
+    for(const key of ["id","customer_name","customer_phone","customer_display_name","design_title","design_notes","status","customer_feedback","image_media_id","video_media_id"]) {
+      const map={customer_name:"customerName",customer_phone:"customerPhone",customer_display_name:"customerDisplayName",design_title:"designTitle",design_notes:"designNotes",customer_feedback:"customerFeedback",image_media_id:"imageMediaId",video_media_id:"videoMediaId"};
+      const field=form.elements[map[key]||key];if(field)field.value=item[key]??"";
+    }
+    form.elements.publicConsent.checked=item.publicConsent;form.elements.published.checked=item.published;
+    $("#custom-order-form-title").textContent="Edit custom order";form.scrollIntoView({behavior:"smooth",block:"start"});
+  }));
+  root.querySelectorAll("[data-delete-custom-order]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Delete this custom order record? This will also remove its public story."))return;
+    try{await api("admin/custom-orders/"+encodeURIComponent(button.dataset.deleteCustomOrder),{method:"DELETE"});notify("Custom order deleted.");navigate("custom-orders");}
+    catch(error){notify(error.message);}
+  }));
+}
 function renderSettings() {
   const p=state.profile||{};
   const fields=[
-    ["businessName","Public business name",p.businessName,"text"],["tagline","Tagline",p.tagline,"text"],["primaryPhone","Primary contact number",p.primaryPhone,"tel"],
+    ["businessName","Public business name",p.businessName,"text"],["brandSubtitle","Brand subtitle",p.brandSubtitle,"text"],["tagline","Tagline",p.tagline,"text"],["primaryPhone","Primary contact number",p.primaryPhone,"tel"],
     ["secondaryPhone","Alternate contact number",p.secondaryPhone,"tel"],["whatsappNumber","WhatsApp number · include country code",p.whatsappNumber,"tel"],["email","Business email",p.email,"email"],
     ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
     ["googleReviewUrl","Google review request link",p.googleReviewUrl,"url"],["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
     ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
-    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"],["goldRate24k999","Public 24K / 999 rate per gram (₹)",p.goldRate24k999,"number"],["goldRateUpdatedAt","Rate last checked date",p.goldRateUpdatedAt,"date"]
+    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
+  ];
+  const assets=[
+    ["brandLogoMediaId","brandLogoFile","Main website logo"],
+    ["brandLogoDarkMediaId","brandLogoDarkFile","Dark-background logo"],
+    ["brandFaviconMediaId","brandFaviconFile","Favicon / browser icon"],
+    ["brandOgImageMediaId","brandOgImageFile","Social sharing / preview image"]
   ];
   return `
-    ${pageHeader("BUSINESS INFORMATION","Business profile","Update public contact details and keep future registration details privately until you are ready to publish them.")}
-    <div class="notice warning">Only enter a registered legal name or GSTIN after the business is officially registered and the details have been verified. Do not invent a GST number. Keep the public GST toggle off until you are ready to display the verified details.</div>
-    <section class="panel editor-panel"><form id="settings-form" class="form-grid">
-      ${fields.map(([key,label,value,type])=>`<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}" maxlength="500" value="${esc(value||"")}"></label>`).join("")}
-      <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800">${esc(p.description)}</textarea></label>
-      <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240">${esc(p.hallmarkDisclosure)}</textarea></label>
-      <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800">${esc(p.privacyNotice)}</textarea></label>
-      <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate</label>
-      <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
-      <label class="checkline span-two"><input name="publicGoldEstimatorEnabled" type="checkbox" ${p.publicGoldEstimatorEnabled?"checked":""}> Publish the 24K / 999 reference rate to the customer gold estimator</label>
-      <div class="notice warning span-two">Do not enable GST unless the business is registered and the details are verified. The public rate is not a live market feed: update it manually and include the date it was checked.</div>
-      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save business profile</button><span class="subtle">Changes appear on the public website.</span></div>
-    </form></section>`;
+    ${pageHeader("BUSINESS INFORMATION","Business profile","One owner-controlled source for the public brand, contact details, social links, office locations and website assets. Saved changes are reflected on the live customer website.") }
+    <div class="notice warning">Use only business-approved images and verified legal/tax details. Replacing a logo does not change old bills already issued; new bills use the current business profile snapshot.</div>
+    <form id="settings-form" class="form-grid">
+      <section class="panel editor-panel span-two"><div class="panel-head"><h2>Brand identity & website assets</h2><small>Upload to R2, then publish to the storefront</small></div><div class="form-grid">
+        ${assets.map(([id,file,label])=>`<input type="hidden" name="${id}" value="${esc(p[id]||"")}"><label class="field"><span>${esc(label)}</span><input type="file" name="${file}" accept="image/jpeg,image/png,image/webp,image/avif"><small class="field-help">${p[id]?`Current asset: ${esc(p[id])}`:"No image selected yet."}</small>${p[id]?`<img class="profile-asset-preview" src="/api/media/${encodeURIComponent(p[id])}" alt="Current ${esc(label)} preview" loading="lazy">`:""}</label>`).join("")}
+        <label class="field"><span>Primary brand colour</span><input name="brandPrimaryColor" type="color" value="${esc(p.brandPrimaryColor||"#233b32")}"></label>
+        <label class="field"><span>Accent brand colour</span><input name="brandAccentColor" type="color" value="${esc(p.brandAccentColor||"#b79a62")}"></label>
+        <div class="notice span-two">The logo, favicon and social-sharing image are selected independently. For best results use a transparent PNG/WebP logo, a square favicon and a 1200 × 630 social-sharing image.</div>
+      </div></section>
+      <section class="panel editor-panel span-two"><div class="panel-head"><h2>Business profile & public contact</h2><small>Publicly displayed details</small></div><div class="form-grid">
+        ${fields.map(([key,label,value,type])=>`<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}" maxlength="500" value="${esc(value||"")}"></label>`).join("")}
+        <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800">${esc(p.description)}</textarea></label>
+        <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240">${esc(p.hallmarkDisclosure)}</textarea></label>
+        <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800">${esc(p.privacyNotice)}</textarea></label>
+        <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate</label>
+        <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
+        <label class="checkline span-two"><input name="marketRatesPublic" type="checkbox" ${p.marketRatesPublic!==false?"checked":""}> Display owner-approved live metal reference rates on the customer website</label>
+        <div class="notice warning span-two">Office branches, addresses, branch phone numbers and opening hours are managed separately in the Locations module. Gold market references are managed in Market rates.</div>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save complete business profile</button><span class="subtle">One save updates the brand and business details. Fresh customer page loads receive the changes without a code deployment.</span></div>
+      </div></section>
+    </form>`;
 }
 function bindSettingsForm() {
   const form=$("#settings-form");
-  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.gstinPublic=form.elements.gstinPublic.checked;values.gstRegistered=form.elements.gstRegistered.checked;values.publicGoldEstimatorEnabled=form.elements.publicGoldEstimatorEnabled.checked;try{const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});state.profile=result.profile;notify("Business profile updated.");}catch(error){notify(error.message);}});
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(form).entries());
+    try{
+      for(const [id,file] of [["brandLogoMediaId","brandLogoFile"],["brandLogoDarkMediaId","brandLogoDarkFile"],["brandFaviconMediaId","brandFaviconFile"],["brandOgImageMediaId","brandOgImageFile"]]){
+        const selected=form.elements[file]?.files?.[0];
+        const existing=form.elements[id]?.value||"";
+        if(selected){
+          const upload=new FormData();upload.append("files",selected);
+          const uploaded=await api("admin/media",{method:"POST",body:upload});
+          values[id]=uploaded.media?.[0]?.id||existing;
+        }else values[id]=existing;
+        delete values[file];
+      }
+      values.gstinPublic=form.elements.gstinPublic.checked;
+      values.gstRegistered=form.elements.gstRegistered.checked;
+      values.marketRatesPublic=form.elements.marketRatesPublic.checked;
+      const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});
+      state.profile=result.profile;
+      notify("Business profile saved. New customer page loads will use the updated brand and contact details.");
+      await renderPage();
+    }catch(error){notify(error.message);}
+  });
 }
 function renderReviews() {
   return pageHeader("REPUTATION","Google reviews","Review imported Google feedback, see the public Google review link clicks and refresh the connected Business Profile.")+
@@ -506,6 +619,8 @@ async function renderPage() {
     if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
+    if(state.page==="market-rates") { const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;content.innerHTML=renderMarketRates();bindMarketRates(); }
+    if(state.page==="custom-orders") { const [orders,media]=await Promise.all([api("admin/custom-orders"),api("admin/media")]);state.customOrders=orders.orders||[];state.media=media.media||[];content.innerHTML=renderCustomOrders();bindCustomOrders(); }
         if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
     if(state.page==="gold" || state.page==="bills") {
       content.innerHTML=await window.SriHashGoldDesk.render();
