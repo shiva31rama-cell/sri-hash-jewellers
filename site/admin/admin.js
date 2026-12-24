@@ -674,7 +674,7 @@ function renderCustomOrders() {
       <label class="field span-two"><span>Customer feedback · approved wording only</span><textarea name="customerFeedback" maxlength="1200" rows="3"></textarea></label>
       <label class="checkline span-two"><input name="publicConsent" type="checkbox"> Customer explicitly agreed to publish their selected story, feedback and attached media</label>
       <label class="checkline span-two"><input name="published" type="checkbox"> Publish this story on the customer website (requires completed status and consent)</label>
-      <div class="notice span-two">Upload images and videos first in Media library, then select them here. Do not publish a customer's name, face, voice, feedback or private order information without permission.</div>
+      <div class="notice warning span-two">Customer photos and videos uploaded here are added to the public Media library. Obtain explicit permission before uploading. Publishing the story still requires completed status and the consent checkbox. If permission is withdrawn later, remove the media references from the order/story before moving the file to Trash.</div>
       <div class="form-actions span-two"><button class="primary-btn" type="submit">Save custom order</button><button class="secondary-btn" type="reset" id="reset-custom-order">Reset form</button><span id="custom-order-save-status" class="form-inline-status" role="status" aria-live="polite"></span></div>
     </form></section>
     <section class="panel"><div class="panel-head"><h2>Custom order records</h2><small>${orders.length} records</small></div><div class="panel-body"><div class="item-list">${rows||'<div class="blank-state">No custom orders recorded yet.</div>'}</div></div></section>`;
@@ -694,10 +694,28 @@ function bindCustomOrders() {
   };
   imageSelect?.addEventListener("change",()=>previewMedia(imageSelect,imagePreview));
   videoSelect?.addEventListener("change",()=>previewMedia(videoSelect,videoPreview));
+  form.elements.publicConsent.addEventListener("change",()=>{
+    const allowed=form.elements.publicConsent.checked;
+    ["custom-order-image-upload","custom-order-video-upload"].forEach(id=>{
+      const input=$("#"+id);if(input)input.disabled=!allowed;
+    });
+    if(!allowed){
+      $("#custom-order-image-status").textContent="Public upload is locked until customer permission is confirmed.";
+      $("#custom-order-video-status").textContent="Public upload is locked until customer permission is confirmed.";
+    }else{
+      $("#custom-order-image-status").textContent="Permission confirmed. You may upload an approved photo.";
+      $("#custom-order-video-status").textContent="Permission confirmed. You may upload an approved video.";
+    }
+  });
+  ["custom-order-image-upload","custom-order-video-upload"].forEach(id=>{const input=$("#"+id);if(input)input.disabled=!form.elements.publicConsent.checked;});
   const uploadFor=async({inputId,select,preview,statusId,type,maxBytes,types})=>{
     const input=$("#"+inputId),status=$("#"+statusId);
     input?.addEventListener("change",async()=>{
       const file=input.files?.[0];if(!file)return;
+      if(!form.elements.publicConsent.checked){
+        if(status)status.textContent="Confirm that the customer has explicitly agreed to public use before uploading this media.";
+        input.value="";return;
+      }
       if(!types.includes(file.type)){if(status)status.textContent="Unsupported file type. Choose "+types.join(" or ")+ ".";input.value="";return;}
       if(file.size>maxBytes){if(status)status.textContent="File exceeds "+(maxBytes/1024/1024)+" MB.";input.value="";return;}
       input.disabled=true;if(status)status.textContent="Uploading to the public media library…";
@@ -742,8 +760,9 @@ function bindCustomOrders() {
     if(saveStatus)saveStatus.textContent="";
     if($("#custom-order-image-upload"))$("#custom-order-image-upload").value="";
     if($("#custom-order-video-upload"))$("#custom-order-video-upload").value="";
-    if($("#custom-order-image-status"))$("#custom-order-image-status").textContent="Choose an existing photo or upload one.";
-    if($("#custom-order-video-status"))$("#custom-order-video-status").textContent="Choose an existing video or upload one.";
+    if($("#custom-order-image-status"))$("#custom-order-image-status").textContent="Public upload is locked until customer permission is confirmed.";
+    if($("#custom-order-video-status"))$("#custom-order-video-status").textContent="Public upload is locked until customer permission is confirmed.";
+    ["custom-order-image-upload","custom-order-video-upload"].forEach(id=>{const input=$("#"+id);if(input)input.disabled=true;});
     previewMedia(imageSelect,imagePreview);previewMedia(videoSelect,videoPreview);
   });
   root.querySelectorAll("[data-edit-custom-order]").forEach(button=>button.addEventListener("click",()=>{
@@ -756,6 +775,7 @@ function bindCustomOrders() {
     previewMedia(imageSelect,imagePreview);previewMedia(videoSelect,videoPreview);
     $("#custom-order-image-status").textContent=item.image_media_id?"Current photo loaded.":"No photo selected.";
     $("#custom-order-video-status").textContent=item.video_media_id?"Current video loaded.":"No video selected.";
+    ["custom-order-image-upload","custom-order-video-upload"].forEach(id=>{const input=$("#"+id);if(input)input.disabled=!form.elements.publicConsent.checked;});
     $("#custom-order-form-title").textContent="Edit custom order";form.scrollIntoView({behavior:"smooth",block:"start"});
   }));
   root.querySelectorAll("[data-delete-custom-order]").forEach(button=>button.addEventListener("click",async()=>{
