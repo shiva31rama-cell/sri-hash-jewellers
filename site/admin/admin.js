@@ -988,7 +988,7 @@ async function renderPage() {
   try {
     if(state.page==="dashboard") content.innerHTML=renderDashboard();
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
-    if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
+    if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
     if(state.page==="market-rates") { const data=await api("admin/market-rates");state.marketRates=data.rates||[];state.marketRatesConfigured=data.configured;state.marketRefresh=data.refresh||null;content.innerHTML=renderMarketRates();bindMarketRates(); }
