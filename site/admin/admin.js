@@ -1593,7 +1593,7 @@ async function renderPage() {
     content.querySelectorAll("[data-open-page]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.openPage)));
   } catch(error) {
     content.innerHTML=`<div class="notice warning">${esc(error.message)}</div><button class="secondary-btn" id="retry-page">Try again</button>`;
-    $("#retry-page").addEventListener("click",renderPage);
+    content.querySelector("#retry-page")?.addEventListener("click",renderPage);
   }
   applyAdminLanguage();
 }
