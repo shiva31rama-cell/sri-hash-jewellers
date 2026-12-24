@@ -140,7 +140,7 @@ function shell() {
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
-        <a class="side-brand" href="/"><img class="side-brand-logo" src="${state.profile?.brandLogoMediaId ? `/api/media/${encodeURIComponent(state.profile.brandLogoMediaId)}` : ""}" alt="" ${state.profile?.brandLogoMediaId ? "" : "hidden"}><span><strong>SRI HASH</strong><small>OWNER WORKSPACE</small></span></a>
+        <a class="side-brand" href="/">${state.profile?.brandLogoMediaId ? `<img class="side-brand-logo" src="/api/media/${encodeURIComponent(state.profile.brandLogoMediaId)}" alt="">` : ""}<span><strong>SRI HASH</strong><small>OWNER WORKSPACE</small></span></a>
         <div class="side-caption">BUSINESS MANAGEMENT</div>
         <nav class="side-nav" aria-label="Owner navigation">${links}</nav>
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
