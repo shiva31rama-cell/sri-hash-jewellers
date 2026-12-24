@@ -845,8 +845,27 @@ async function handleRequest({ request, env }) {
       });
     }
     if (path === "admin/media" && method === "GET") {
-      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,thumbnail_size_bytes,thumbnail_object_key,visibility,created_at FROM media WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 200"));
+      const data = await rows(env.DB.prepare(
+        "SELECT m.id,m.file_name,m.content_type,m.size_bytes,m.thumbnail_size_bytes,m.thumbnail_object_key,m.visibility,m.created_at,"+
+        "(SELECT COUNT(*) FROM products p WHERE p.image_id=m.id) + (SELECT COUNT(*) FROM feedback_media fm WHERE fm.media_id=m.id) + (SELECT COUNT(*) FROM gallery_items g WHERE g.media_id=m.id) + (SELECT COUNT(*) FROM gold_bills b WHERE b.image_media_id=m.id) + (SELECT COUNT(*) FROM gold_bill_media bm WHERE bm.media_id=m.id) + (SELECT COUNT(*) FROM custom_orders o WHERE o.image_media_id=m.id OR o.video_media_id=m.id) + (SELECT COUNT(*) FROM gold_bills b WHERE json_extract(b.bill_json,'$.businessLogoMediaId')=m.id) + (SELECT COUNT(*) FROM settings s WHERE s.key='profile' AND (json_extract(s.value_json,'$.brandLogoMediaId')=m.id OR json_extract(s.value_json,'$.brandLogoDarkMediaId')=m.id OR json_extract(s.value_json,'$.brandFaviconMediaId')=m.id OR json_extract(s.value_json,'$.brandOgImageMediaId')=m.id)) AS reference_count "+
+        "FROM media m WHERE m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 200"
+      ));
       return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}`, thumbnailUrl:item.thumbnail_object_key?`/api/media/${item.id}/thumbnail`:"" })) });
+    }
+    if (path.startsWith("admin/media/") && path.endsWith("/metadata") && method === "PATCH") {
+      const id=decodeURIComponent(path.slice("admin/media/".length,-"/metadata".length));
+      const media=await env.DB.prepare("SELECT id,visibility FROM media WHERE id=? AND deleted_at IS NULL").bind(id).first();
+      if(!media)return fail("Media file not found.",404,"NOT_FOUND");
+      const data=await readJson(request,4_000);
+      const fileName=safeFileName(text(data.fileName,100));
+      const visibility=text(data.visibility,10);
+      if(!fileName || fileName==="upload") return jsonBodyError("Enter a valid media file name.");
+      if(!["public","private"].includes(visibility)) return jsonBodyError("Choose public or private visibility.");
+      if(visibility!==media.visibility && await mediaReferenceCount(env,id)>0) {
+        return fail("Visibility cannot change while this file is referenced by a catalogue item, gallery, profile, customer story or bill. Remove the references first.",409,"MEDIA_IN_USE");
+      }
+      await env.DB.prepare("UPDATE media SET file_name=?,visibility=? WHERE id=?").bind(fileName,visibility,id).run();
+      return json({ok:true,fileName,visibility,warning:media.visibility==="public"&&visibility==="private"?"Previously cached or downloaded public copies cannot be recalled.":""});
     }
     if (path === "admin/media/trash" && method === "GET") {
       const data = await listMediaTrash(env);

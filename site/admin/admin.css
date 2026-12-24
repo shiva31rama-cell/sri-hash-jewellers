@@ -407,3 +407,10 @@ html, body {
 .media-usage-stats{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:.88rem}
 .media-usage-stats span{color:var(--muted,#68756d)}
 @media(max-width:600px){.media-usage-head{align-items:flex-start;flex-direction:column}.media-usage-stats{display:grid;grid-template-columns:1fr}}
+
+.media-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) minmax(130px,1fr);gap:12px;margin-bottom:18px}
+.media-metadata{margin:8px 0;padding:8px;border:1px solid var(--line,#dce2dd);border-radius:10px}
+.media-metadata summary{cursor:pointer;font-size:.86rem;font-weight:650}
+.media-metadata form{display:grid;gap:8px;margin-top:10px}
+.media-metadata .field{margin:0}
+@media(max-width:620px){.media-filters{grid-template-columns:1fr}}

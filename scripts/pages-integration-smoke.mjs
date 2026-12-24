@@ -122,6 +122,12 @@ try {
   const brandUploadPayload = await brandUpload.json();
   const brandMediaId = brandUploadPayload.media[0].id;
   assert.equal(brandUploadPayload.media[0].thumbnailUrl, "/api/media/" + brandMediaId + "/thumbnail");
+  const renameMedia = await owner.request.patch(BASE_URL + "/api/admin/media/" + brandMediaId + "/metadata", {
+    data:{fileName:"integration-brand-logo-final.png",visibility:"public"}
+  });
+  assert.equal(renameMedia.status(),200);
+  const renamedMediaList = await (await owner.request.get(BASE_URL + "/api/admin/media")).json();
+  assert.equal(renamedMediaList.media.find(item=>item.id===brandMediaId).file_name,"integration-brand-logo-final.png");
   const initialMediaUsage = await (await owner.request.get(BASE_URL + "/api/admin/media/usage")).json();
   assert.equal(initialMediaUsage.mediaCount, 1);
   assert.equal(initialMediaUsage.thumbnailCount, 1);
@@ -155,6 +161,12 @@ try {
   assert.equal(updatedPublicProfilePayload.profile.brandPrimaryColor, "#183b32");
   assert.equal(updatedPublicProfilePayload.profile.brandLogoUrl, "/api/media/" + brandMediaId);
   assert.equal("brandLogoMediaId" in updatedPublicProfilePayload.profile, false, "Public profile should expose the resolved asset URL, not the internal media ID.");
+  const referencedMedia = (await (await owner.request.get(BASE_URL + "/api/admin/media")).json()).media.find(item=>item.id===brandMediaId);
+  assert.ok(referencedMedia.reference_count>0,"Media list must expose reference counts for assets in use.");
+  const denyVisibilityChange = await owner.request.patch(BASE_URL + "/api/admin/media/" + brandMediaId + "/metadata", {
+    data:{fileName:"integration-brand-logo-final.png",visibility:"private"}
+  });
+  assert.equal(denyVisibilityChange.status(),409,"Referenced brand assets cannot be switched to private.");
   const publicThumbnail = await customer.request.get(BASE_URL + "/api/media/" + brandMediaId + "/thumbnail");
   assert.equal(publicThumbnail.status(), 200);
   assert.match(publicThumbnail.headers()["content-type"], /image\/webp/i);

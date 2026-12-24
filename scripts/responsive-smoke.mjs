@@ -305,6 +305,14 @@ async function testAdmin(browser) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.locator(".side-nav [data-page='dashboard']").count(), 1);
+  await page.locator(".side-nav [data-page='media']").click();
+  await page.locator("#media-search").waitFor();
+  await page.locator("#media-type-filter").waitFor();
+  await page.locator("#media-visibility-filter").waitFor();
+  await page.locator("#media-usage .media-usage-track").waitFor();
+  await page.locator("#media-search").fill("sample");
+  await page.locator("#media-type-filter").selectOption("image");
+  await page.locator("#media-visibility-filter").selectOption("public");
   assert.deepEqual(errors, [], "Admin page JavaScript errors: " + errors.join("; "));
   await page.close();
   return results;

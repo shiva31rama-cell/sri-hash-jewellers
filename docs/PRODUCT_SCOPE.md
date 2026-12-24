@@ -34,7 +34,7 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 - Cloudflare R2 stores public media and private bill attachments.
 - Admin APIs require an active signed owner session.
 - Public APIs expose only published data and consented customer stories.
-- Media Trash is a soft-delete; permanent deletion is reference-checked.
+- Media Library includes client-side image optimization, WebP thumbnail generation, search/type/visibility filters, file-name/visibility metadata editing, date/size/reference display, tracked storage warnings and a soft-delete Trash workflow. Permanent deletion is reference-checked. Visibility changes are blocked while media is referenced.
 
 ## Explicit exclusions
 

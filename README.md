@@ -62,7 +62,7 @@ Open `/admin/`. Every `/api/admin/*` mutation requires an active owner session.
 | Catalogue | Add, edit, publish, hide and delete jewellery reference designs |
 | Gallery | Publish, edit and remove approved images |
 | Services / Locations | Manage services, branch/location names, addresses, phone numbers, map links and opening hours |
-| Media library | Upload, optimize JPEG/PNG/AVIF, generate WebP thumbnails, preview files, monitor tracked storage, move to Trash, restore or permanently delete |
+| Media library | Upload/optimize, generate WebP thumbnails, search/filter, edit file-name/visibility metadata, inspect dates/sizes/reference counts, monitor tracked storage, Trash/Restore/permanent delete |
 | Custom orders & stories | Record in-store/WhatsApp custom work, track status, attach photos/videos and publish approved customer stories |
 | Market rates | Refresh provider spot data, set owner business rates and choose which metals are public |
 | Metal calculator | Estimate-only calculations for gold, silver, platinum and palladium |
@@ -94,7 +94,7 @@ Branch/office details are managed in the Locations module, not duplicated in the
 - JPEG, PNG and AVIF uploads are decoded in the browser, resized to a maximum 2560-pixel dimension and converted to WebP only when the result is smaller.
 - A 480-pixel WebP thumbnail is generated when browser decoding succeeds. Animated GIF, WebP and unsupported formats are preserved unchanged.
 - Thumbnails are stored as separate R2 objects and tracked in D1. Trash, Restore and permanent deletion handle both original and thumbnail objects.
-- The Media Library reports the D1-tracked footprint, including active files, Trash and thumbnails. Default warning/critical thresholds are 7 GB and 9 GB, configurable with MEDIA_USAGE_WARNING_BYTES and MEDIA_USAGE_CRITICAL_BYTES.
+- The Media Library supports text/type/visibility filtering, file-name and visibility metadata editing, creation dates, original/thumbnail sizes and reference counts. Visibility changes are blocked while an asset is referenced. The Media Library reports the D1-tracked footprint, including active files, Trash and thumbnails. Default warning/critical thresholds are 7 GB and 9 GB, configurable with MEDIA_USAGE_WARNING_BYTES and MEDIA_USAGE_CRITICAL_BYTES.
 - This is an app-managed storage estimate, not a live account-wide R2 meter or a billing forecast. Cloudflare measures standard R2 storage in GB-month; objects outside this application are not included.
 
 

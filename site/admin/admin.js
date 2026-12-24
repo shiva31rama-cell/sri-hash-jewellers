@@ -340,7 +340,7 @@ function renderMedia() {
     ${pageHeader("PHOTOGRAPHY & ASSETS","Media library","Upload, organize and safely remove business media. Normal deletion moves a file to Trash; permanent deletion is a separate owner action.")}
     <section class="panel"><div class="panel-head"><h2>Storage usage</h2><small>Tracked app-managed media</small></div><div class="panel-body" id="media-usage" aria-live="polite"><span class="field-help">Calculating storage footprint…</span></div></section>
     <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. JPEG/PNG/AVIF images are resized to a maximum 2560 px and converted to WebP when smaller. A 480 px WebP thumbnail is stored separately. Animated GIF and unsupported browser formats are kept as uploaded. Videos up to 15 MB each.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
-    <section class="panel"><div class="panel-head"><h2>Active media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>'}</div></div></section>
+    <section class="panel"><div class="panel-head"><h2>Active media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-filters"><label class="field"><span>Search files</span><input type="search" id="media-search" placeholder="Search file name…"></label><label class="field"><span>File type</span><select id="media-type-filter"><option value="all">All types</option><option value="image">Images</option><option value="video">Videos</option></select></label><label class="field"><span>Visibility</span><select id="media-visibility-filter"><option value="all">All visibility</option><option value="public">Public</option><option value="private">Private</option></select></label></div><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>'}</div></div></section>
     <section class="panel"><div class="panel-head"><div><h2>Trash</h2><small id="media-trash-count">${state.mediaTrash.length} files</small></div><button class="action-btn danger" id="empty-media-trash" type="button">Empty Trash</button></div><div class="panel-body"><div class="media-grid" id="media-trash-grid">${state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>'}</div></div></section>`;
 }
 function mediaCard(media,trashed=false) {
@@ -349,7 +349,9 @@ function mediaCard(media,trashed=false) {
   const action=trashed
     ?'<button class="action-btn" data-restore-media="'+esc(media.id)+'">Restore</button> <button class="action-btn danger" data-permanent-media="'+esc(media.id)+'">Delete forever</button>'
     :'<button class="action-btn danger" data-delete-media="'+esc(media.id)+'">Move to Trash</button>';
-  return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB · ${esc(media.content_type)}</small><br>${trashed?'<small>Trashed: '+esc(media.deleted_at||"")+'</small><br>':""}${action}</div></article>`;
+  const dateLabel=media.created_at?new Date(media.created_at).toLocaleDateString("en-IN"):"Date unavailable";
+  const edit=trashed?"":'<details class="media-metadata"><summary>Edit metadata</summary><form data-media-metadata="'+esc(media.id)+'"><label class="field"><span>Display file name</span><input name="fileName" value="'+esc(media.file_name)+'" maxlength="100" required></label><label class="field"><span>Visibility</span><select name="visibility"><option value="public" '+(media.visibility==="public"?"selected":"")+'>Public</option><option value="private" '+(media.visibility==="private"?"selected":"")+'>Private</option></select></label><small class="field-help">Visibility changes are blocked while referenced. Previously cached/downloaded public copies cannot be recalled.</small><button class="action-btn" type="submit">Save metadata</button></form></details>';
+  return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB original · ${esc(media.content_type)}</small><small>${media.thumbnail_size_bytes?((media.thumbnail_size_bytes/1024).toFixed(1)+" KB thumbnail · "):""}${dateLabel} · ${esc(media.visibility||"")}</small><small>${Number(media.reference_count||0)} reference(s)</small><br>${trashed?'<small>Trashed: '+esc(media.deleted_at||"")+'</small><br>':""}${edit}${action}</div></article>`;
 }
 function formatMediaBytes(value) {
   const bytes=Math.max(0,Number(value)||0);
@@ -367,14 +369,38 @@ async function refreshMediaUsage() {
   const statusLabel=usage.status==="critical"?"Critical — nearing the reference threshold":usage.status==="warning"?"Warning — review large files":"Within the configured warning threshold";
   host.innerHTML='<div class="media-usage-head"><strong>'+formatMediaBytes(usage.trackedBytes)+'</strong><span>'+percent+'% of 10 GB reference</span></div><div class="media-usage-track" role="progressbar" aria-label="Tracked media storage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+percent+'"><span class="media-usage-fill '+esc(usage.status)+'" style="width:'+percent+'%"></span></div><div class="media-usage-stats"><span>Active: '+formatMediaBytes(usage.activeBytes)+' ('+usage.activeCount+' files)</span><span>Trash: '+formatMediaBytes(usage.trashBytes)+' ('+usage.trashCount+' files)</span><span>Thumbnails: '+usage.thumbnailCount+'</span></div><p class="field-help">'+esc(statusLabel)+'. '+esc(usage.note||"")+' The 10 GB figure is the standard R2 free storage allowance; billing is measured as GB-month, not an instantaneous hard cap.</p>';
 }
+function renderActiveMediaGrid() {
+  const query=($("#media-search")?.value||"").trim().toLowerCase();
+  const type=$("#media-type-filter")?.value||"all";
+  const visibility=$("#media-visibility-filter")?.value||"all";
+  const filtered=state.media.filter(media=>(!query||media.file_name.toLowerCase().includes(query))&&(type==="all"||(type==="image"?media.content_type.startsWith("image/"):media.content_type.startsWith("video/")))&&(visibility==="all"||media.visibility===visibility));
+  const grid=$("#media-grid");
+  if(grid){grid.innerHTML=filtered.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No files match these filters.</div>';bindMediaDelete();bindMediaMetadata();}
+}
 async function refreshMediaGrid() {
   const [active,trash]=await Promise.all([api("admin/media"),api("admin/media/trash")]);
   state.media=active.media||[];state.mediaTrash=trash.media||[];
   await refreshMediaUsage();
-  const grid=$("#media-grid");if(grid){grid.innerHTML=state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>';bindMediaDelete();}
+  renderActiveMediaGrid();
   const trashGrid=$("#media-trash-grid");if(trashGrid){trashGrid.innerHTML=state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>';bindMediaTrash();}
+  if($("#media-search")) $("#media-search").oninput=renderActiveMediaGrid;
+  if($("#media-type-filter")) $("#media-type-filter").onchange=renderActiveMediaGrid;
+  if($("#media-visibility-filter")) $("#media-visibility-filter").onchange=renderActiveMediaGrid;
   const count=$("#media-count");if(count)count.textContent=`${state.media.length} files`;
   const trashCount=$("#media-trash-count");if(trashCount)trashCount.textContent=`${state.mediaTrash.length} files`;
+}
+function bindMediaMetadata() {
+  root.querySelectorAll("[data-media-metadata]").forEach(form=>form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const id=form.dataset.mediaMetadata;
+    const values=Object.fromEntries(new FormData(form).entries());
+    try {
+      const result=await api(`admin/media/${encodeURIComponent(id)}/metadata`,{method:"PATCH",body:JSON.stringify(values)});
+      await refreshMediaGrid();
+      await refreshMedia();
+      notify(result.warning||"Media metadata saved.");
+    } catch(error) { notify(error.message); }
+  }));
 }
 function bindMediaDelete() {
   root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{
