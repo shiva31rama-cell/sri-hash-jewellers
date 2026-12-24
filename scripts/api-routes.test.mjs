@@ -264,3 +264,43 @@ test("business POS rejects empty sales without writing financial records", async
   assert.equal(payload.error.code, "VALIDATION_ERROR");
   assert.equal(db.writes.length, 0);
 });
+
+
+test("old-gold exchange is owner-authenticated", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/exchanges", { method: "POST", body: {
+    customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+    grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+    ratePerGram: "6500.00", deductions: "100.00", itemDescription: "Old gold chain",
+    customerApproved: true
+  } }, db);
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("old-gold exchange requires explicit customer approval before database posting", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/exchanges", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+      grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+      ratePerGram: "6500.00", deductions: "100.00", itemDescription: "Old gold chain",
+      customerApproved: false
+    }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "CUSTOMER_APPROVAL_REQUIRED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("payment account endpoints require an owner session", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/accounts");
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
