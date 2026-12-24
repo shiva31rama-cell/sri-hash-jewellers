@@ -2,7 +2,7 @@
 
 **Audit date:** 24 December 2026  
 **Source of truth:** `main`  
-**Audited commit:** `1a37f84ca6c35aeefa6a04b5b89e8a57e6aabae1`  
+**Audited commit:** `8a9252d96b7058a68cc6b9e1aeb6f611cd81b386`  
 **Working rule:** repository changes are committed directly to `main`; no development branches are used.
 
 ## 1. Current implementation
@@ -41,7 +41,7 @@ The current application is a Cloudflare Workers website with a read-only custome
 
 ## 3. Automated quality checks
 
-On commit `1a37f84ca6c35aeefa6a04b5b89e8a57e6aabae1`, all four GitHub Actions workflows passed:
+On commit `8a9252d96b7058a68cc6b9e1aeb6f611cd81b386`, all four GitHub Actions workflows passed:
 
 | Workflow | Result |
 |---|---|
