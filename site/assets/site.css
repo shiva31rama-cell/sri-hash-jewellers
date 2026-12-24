@@ -981,3 +981,10 @@ body{background:var(--paper);color:var(--ink);letter-spacing:.002em}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+.market-rate-empty{grid-column:1/-1;display:grid;gap:7px;max-width:680px;padding:22px;border:1px dashed rgba(226,205,162,.35);border-radius:10px;background:rgba(255,255,255,.045)}
+.market-rate-empty strong{color:#f4ead6;font:500 18px var(--serif)}
+.market-rate-empty span{color:#c3cbbb;font-size:11px;line-height:1.7}
+:root[data-theme="ivory"] .market-rate-empty{background:#fff7e9;border-color:#d7c5a4}
+:root[data-theme="ivory"] .market-rate-empty strong{color:#473522}
+:root[data-theme="ivory"] .market-rate-empty span{color:#75634d}
