@@ -383,6 +383,18 @@ try {
   assert.equal(await customer.locator("#brand-subtitle").textContent(), "JEWELLERY STUDIO");
   assert.equal(await customer.locator("html").evaluate(el => getComputedStyle(el).getPropertyValue("--brand-primary").trim()), "#183b32");
 
+  assert.equal(await customer.locator("#public-language-select").count(), 1, "Customer view must expose the language selector.");
+  await customer.locator("#public-language-select").selectOption("te");
+  assert.equal(await customer.locator("html").getAttribute("lang"), "te-IN");
+  assert.match(await customer.locator(".main-nav a[href='#home']").textContent(), /హోమ్/);
+  await customer.reload({ waitUntil: "networkidle" });
+  assert.equal(await customer.locator("#public-language-select").inputValue(), "te", "Customer language choice must persist after reload.");
+  await customer.locator("#public-language-select").selectOption("en");
+  assert.equal(await customer.locator("html").getAttribute("lang"), "en-IN");
+  for (const formId of ["#booking-form","#appointment-form","#request-form","#enquiry-form","#feedback-form"]) {
+    assert.equal(await customer.locator(formId).count(), 0, "Public storefront must not expose " + formId);
+  }
+
   // Create and edit a catalogue item through the owner interface.
   const mediaRefresh = owner.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/media" && r.request().method() === "GET");
   await owner.locator(".side-nav [data-page='products']").click();
