@@ -379,30 +379,36 @@ function bindProductForm() {
 }
 function renderServices() {
   return `
-    ${pageHeader("WHAT YOU OFFER","Services","Keep customer-facing services clear, current and honest.")}
-    <section class="panel editor-panel"><h2 id="service-form-title">Add a service</h2><form id="service-form" class="form-grid"><input type="hidden" name="id">
+    ${pageHeader("STOREFRONT / SERVICES","Services & craftsmanship","Describe the services your business actually offers. Published service cards appear on the public storefront.")}
+    <div class="workflow-steps"><article><span>01</span><div><strong>Name the service</strong><small>Use a clear customer-facing title.</small></div></article><article><span>02</span><div><strong>Explain it simply</strong><small>Describe what the shop provides without unsupported claims.</small></div></article><article><span>03</span><div><strong>Publish when ready</strong><small>Only published services appear on the website.</small></div></article></div>
+    <section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">SERVICE EDITOR</span><h2 id="service-form-title">Add a service</h2></div></div><div class="panel-body"><form id="service-form" class="form-grid"><input type="hidden" name="id">
       <label class="field"><span>Service title *</span><input name="title" required maxlength="100"></label>
       <label class="field"><span>Icon key</span><select name="icon"><option value="gem">Gem</option><option value="layers">Layers</option><option value="wrench">Service</option><option value="package-check">Delivery</option><option value="sparkles">Sparkles</option></select></label>
       <label class="field span-two"><span>Description</span><textarea name="description" maxlength="800"></textarea></label>
       <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
       <label class="checkline"><input name="published" type="checkbox" checked> Show on website</label>
-      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save service</button><button class="secondary-btn" id="reset-service" type="button">Clear</button></div></form></section>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save service</button><button class="secondary-btn" id="reset-service" type="button">Clear</button><span id="service-save-status" class="form-inline-status" role="status"></span></div></form></div></section>
     <section class="panel"><div class="panel-head"><h2>Services</h2><small>${state.services.length} records</small></div><div class="panel-body"><div class="item-list">${state.services.map(item=>`<div class="list-item"><div><div class="item-title">${esc(item.title)}</div><div class="item-meta">${esc(item.description)} · ${item.published?"Published":"Hidden"}</div></div><div class="item-actions"><button class="action-btn" data-edit-service="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-service="${esc(item.id)}">Delete</button></div></div>`).join("")||'<div class="blank-state">No services configured.</div>'}</div></div></section>`;
 }
 function bindServiceForm() {
-  const form=$("#service-form");
+  const form=$("#service-form"),status=$("#service-save-status");
   form.addEventListener("submit",async event=>{
     event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);
-    try{if(values.id)await api(`admin/services/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/services",{method:"POST",body:JSON.stringify(values)});await loadData();navigate("services");notify("Service saved.");}catch(error){notify(error.message);}
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Saving service…";
+    if(status)status.textContent="Saving…";
+    try{if(values.id)await api(`admin/services/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/services",{method:"POST",body:JSON.stringify(values)});const latest=await api("admin/services");state.services=latest.services||[];navigate("services");notify("Service saved.");}
+    catch(error){if(status)status.textContent=error.message;notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent="Save service";}}
   });
-  $("#reset-service").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#service-form-title").textContent="Add a service";});
+  $("#reset-service").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#service-form-title").textContent="Add a service";if(status)status.textContent="";});
   root.querySelectorAll("[data-edit-service]").forEach(button=>button.addEventListener("click",()=>{const item=state.services.find(row=>row.id===button.dataset.editService);if(!item)return;form.elements.id.value=item.id;form.elements.title.value=item.title;form.elements.icon.value=item.icon;form.elements.description.value=item.description;form.elements.sortOrder.value=item.sortOrder;form.elements.published.checked=item.published;$("#service-form-title").textContent="Edit service";form.scrollIntoView({behavior:"smooth",block:"center"});}));
-  root.querySelectorAll("[data-delete-service]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this service?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/services/${encodeURIComponent(button.dataset.deleteService)}`,{method:"DELETE"});await loadData();navigate("services");notify("Service deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
+  root.querySelectorAll("[data-delete-service]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this service?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/services/${encodeURIComponent(button.dataset.deleteService)}`,{method:"DELETE"});const latest=await api("admin/services");state.services=latest.services||[];navigate("services");notify("Service deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
 }
 function renderLocations() {
   return `
-    ${pageHeader("WHERE CUSTOMERS CAN REACH YOU","Locations & hours","Manage your service area, address, directions, contact number and published hours.")}
-    <section class="panel editor-panel"><h2 id="location-form-title">Add a location</h2><form id="location-form" class="form-grid"><input type="hidden" name="id">
+    ${pageHeader("STOREFRONT / VISIT","Locations & hours","Keep address, phone, directions and opening hours clear so customers know how to reach the shop.")}
+    <div class="notice">Keep location details accurate. Customers see published entries on the website. Leave optional details blank rather than adding unverified information.</div>
+    <section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">LOCATION EDITOR</span><h2 id="location-form-title">Add a location</h2></div></div><div class="panel-body"><form id="location-form" class="form-grid"><input type="hidden" name="id">
       <label class="field"><span>Location name *</span><input name="title" required maxlength="100" placeholder="Main location / service area"></label>
       <label class="field"><span>Contact phone</span><input name="phone" maxlength="30" placeholder="+91…"></label>
       <label class="field span-two"><span>Full address / service area</span><textarea name="address" maxlength="300" placeholder="Enter a real address only when confirmed"></textarea></label>
@@ -410,16 +416,22 @@ function renderLocations() {
       <label class="field"><span>Business hours</span><input name="hours" maxlength="120" placeholder="Contact via WhatsApp or social media"></label>
       <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
       <label class="checkline span-two"><input name="published" type="checkbox" checked> Show on website</label>
-      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save location</button><button class="secondary-btn" id="reset-location" type="button">Clear</button></div>
-    </form></section>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save location</button><button class="secondary-btn" id="reset-location" type="button">Clear</button><span id="location-save-status" class="form-inline-status" role="status"></span></div>
+    </form></div></section>
     <section class="panel"><div class="panel-head"><h2>Saved locations</h2><small>${state.locations.length} records</small></div><div class="panel-body"><div class="item-list">${state.locations.map(item=>`<div class="list-item"><div><div class="item-title">${esc(item.title)}</div><div class="item-meta">${esc(item.address)} · ${esc(item.hours)}</div></div><div class="item-actions"><button class="action-btn" data-edit-location="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-location="${esc(item.id)}">Delete</button></div></div>`).join("")||'<div class="blank-state">No locations saved.</div>'}</div></div></section>`;
 }
 function bindLocationForm() {
-  const form=$("#location-form");
-  form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);try{if(values.id)await api(`admin/locations/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/locations",{method:"POST",body:JSON.stringify(values)});await loadData();navigate("locations");notify("Location saved.");}catch(error){notify(error.message);}});
-  $("#reset-location").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#location-form-title").textContent="Add a location";});
+  const form=$("#location-form"),status=$("#location-save-status");
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Saving location…";if(status)status.textContent="Saving…";
+    try{if(values.id)await api(`admin/locations/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/locations",{method:"POST",body:JSON.stringify(values)});const latest=await api("admin/locations");state.locations=latest.locations||[];navigate("locations");notify("Location saved.");}
+    catch(error){if(status)status.textContent=error.message;notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent="Save location";}}
+  });
+  $("#reset-location").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#location-form-title").textContent="Add a location";if(status)status.textContent="";});
   root.querySelectorAll("[data-edit-location]").forEach(button=>button.addEventListener("click",()=>{const item=state.locations.find(row=>row.id===button.dataset.editLocation);if(!item)return;for(const key of ["id","title","phone","address","mapUrl","hours","sortOrder"])form.elements[key].value=item[key]??"";form.elements.published.checked=item.published;$("#location-form-title").textContent="Edit location";form.scrollIntoView({behavior:"smooth",block:"center"});}));
-  root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});await loadData();navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
+  root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});const latest=await api("admin/locations");state.locations=latest.locations||[];navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
 }
 function renderMedia() {
   return `
