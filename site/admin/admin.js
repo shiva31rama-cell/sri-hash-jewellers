@@ -140,13 +140,13 @@ function shell() {
   root.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
-        <a class="side-brand" href="/"><span><strong>SRI HASH</strong><small>OWNER WORKSPACE</small></span></a>
+        <a class="side-brand" href="/"><img class="side-brand-logo" src="${state.profile?.brandLogoMediaId ? `/api/media/${encodeURIComponent(state.profile.brandLogoMediaId)}` : ""}" alt="" ${state.profile?.brandLogoMediaId ? "" : "hidden"}><span><strong>SRI HASH</strong><small>OWNER WORKSPACE</small></span></a>
         <div class="side-caption">BUSINESS MANAGEMENT</div>
         <nav class="side-nav" aria-label="Owner navigation">${links}</nav>
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
     </div>
@@ -171,7 +171,8 @@ function shell() {
     $("#mobile-more-panel").hidden=true;mobileMoreToggle?.setAttribute("aria-expanded","false");
   });
   $("#mobile-logout")?.addEventListener("click",logout);
-  $("#logout-button").addEventListener("click", logout);
+  $("#logout-button")?.addEventListener("click", logout);
+  $("#topbar-logout")?.addEventListener("click", logout);
   const themeButton=$("#admin-theme-toggle");
   const applyTheme=theme=>{document.documentElement.dataset.theme=theme;localStorage.setItem("sri-hash-admin-theme",theme);};
   applyTheme(localStorage.getItem("sri-hash-admin-theme")||"light");
@@ -604,7 +605,7 @@ function renderSettings() {
     <div class="notice warning">Use only business-approved images and verified legal/tax details. Replacing a logo does not change old bills already issued; new bills use the current business profile snapshot.</div>
     <form id="settings-form" class="form-grid">
       <section class="panel editor-panel span-two"><div class="panel-head"><h2>Brand identity & website assets</h2><small>Upload to R2, then publish to the storefront</small></div><div class="form-grid">
-        ${assets.map(([id,file,label])=>`<input type="hidden" name="${id}" value="${esc(p[id]||"")}"><label class="field"><span>${esc(label)}</span><input type="file" name="${file}" accept="image/jpeg,image/png,image/webp,image/avif"><small class="field-help">${p[id]?`Current asset: ${esc(p[id])}`:"No image selected yet."}</small>${p[id]?`<img class="profile-asset-preview" src="/api/media/${encodeURIComponent(p[id])}" alt="Current ${esc(label)} preview" loading="lazy">`:""}</label>`).join("")}
+        ${assets.map(([id,file,label])=>`<input type="hidden" name="${id}" value="${esc(p[id]||"")}"><label class="field"><span>${esc(label)}</span><input type="file" name="${file}" accept="image/jpeg,image/png,image/webp,image/avif" data-brand-file="${file}"><small class="field-help" data-brand-file-status="${file}">${p[id]?"Current image is saved. Choose a file to replace it.":"No image selected yet."}</small>${p[id]?`<img class="profile-asset-preview" src="/api/media/${encodeURIComponent(p[id])}" alt="Current ${esc(label)} preview" loading="lazy">`:""}<img class="profile-asset-preview" data-selected-preview="${file}" alt="Selected ${esc(label.toLowerCase())} preview" hidden></label>`).join("")}
         <label class="field"><span>Primary brand colour</span><input name="brandPrimaryColor" type="color" value="${esc(p.brandPrimaryColor||"#233b32")}"></label>
         <label class="field"><span>Accent brand colour</span><input name="brandAccentColor" type="color" value="${esc(p.brandAccentColor||"#b79a62")}"></label>
         <div class="notice span-two">The logo, favicon and social-sharing image are selected independently. For best results use a transparent PNG/WebP logo, a square favicon and a 1200 × 630 social-sharing image.</div>
@@ -618,34 +619,84 @@ function renderSettings() {
         <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
         <label class="checkline span-two"><input name="marketRatesPublic" type="checkbox" ${p.marketRatesPublic!==false?"checked":""}> Display owner-approved live metal reference rates on the customer website</label>
         <div class="notice warning span-two">Office branches, addresses, branch phone numbers and opening hours are managed separately in the Locations module. Gold market references are managed in Market rates.</div>
-        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save complete business profile</button><span class="subtle">One save updates the brand and business details. Fresh customer page loads receive the changes without a code deployment.</span></div>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save complete business profile</button><span class="subtle">Choose a logo, preview it, then save. Upload and profile publishing happen together; the customer website updates on refresh.</span></div><div class="auth-status span-two" id="settings-status" role="status" aria-live="polite"></div>
       </div></section>
     </form>`;
 }
 function bindSettingsForm() {
   const form=$("#settings-form");
+  const status=$("#settings-status");
+  const saveButton=form.querySelector("button[type=submit]");
+  const assetFields=[
+    ["brandLogoMediaId","brandLogoFile","Main website logo"],
+    ["brandLogoDarkMediaId","brandLogoDarkFile","Dark-background logo"],
+    ["brandFaviconMediaId","brandFaviconFile","Favicon / browser icon"],
+    ["brandOgImageMediaId","brandOgImageFile","Social sharing / preview image"]
+  ];
+
+  // Preview the chosen file immediately, before it is uploaded or published.
+  for(const [id,file] of assetFields){
+    const input=form.elements[file];
+    const preview=form.querySelector(`[data-selected-preview="${file}"]`);
+    const fileStatus=form.querySelector(`[data-brand-file-status="${file}"]`);
+    input?.addEventListener("change",()=>{
+      const selected=input.files?.[0];
+      if(preview?.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+      if(!selected){
+        if(preview){preview.hidden=true;preview.removeAttribute("src");delete preview.dataset.objectUrl;}
+        if(fileStatus)fileStatus.textContent=form.elements[id]?.value
+          ?"Current image is saved. Choose a file to replace it."
+          :"No image selected yet.";
+        return;
+      }
+      if(!selected.type.startsWith("image/")){
+        input.value="";
+        if(fileStatus)fileStatus.textContent="Choose a supported image file (JPG, PNG, WEBP or AVIF).";
+        return;
+      }
+      const objectUrl=URL.createObjectURL(selected);
+      if(preview){preview.src=objectUrl;preview.hidden=false;preview.dataset.objectUrl=objectUrl;}
+      if(fileStatus)fileStatus.textContent=`Selected: ${selected.name} · ${(selected.size/1024).toFixed(1)} KB. Click Save complete business profile to upload and publish it.`;
+    });
+  }
+
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     const values=Object.fromEntries(new FormData(form).entries());
+    saveButton.disabled=true;
+    saveButton.textContent="Saving profile…";
+    statusMessage(status,"Preparing business profile…");
     try{
-      for(const [id,file] of [["brandLogoMediaId","brandLogoFile"],["brandLogoDarkMediaId","brandLogoDarkFile"],["brandFaviconMediaId","brandFaviconFile"],["brandOgImageMediaId","brandOgImageFile"]]){
+      for(const [id,file,label] of assetFields){
         const selected=form.elements[file]?.files?.[0];
         const existing=form.elements[id]?.value||"";
         if(selected){
+          statusMessage(status,`Uploading ${label} to Cloudflare R2…`);
           const upload=await prepareMediaUpload([selected]);
           const uploaded=await api("admin/media",{method:"POST",body:upload});
-          values[id]=uploaded.media?.[0]?.id||existing;
+          const uploadedId=uploaded.media?.[0]?.id;
+          if(!uploadedId)throw new Error(`${label} upload did not return a saved media ID. Please retry.`);
+          values[id]=uploadedId;
         }else values[id]=existing;
         delete values[file];
       }
       values.gstinPublic=form.elements.gstinPublic.checked;
       values.gstRegistered=form.elements.gstRegistered.checked;
       values.marketRatesPublic=form.elements.marketRatesPublic.checked;
+      statusMessage(status,"Saving profile and publishing the selected brand assets…");
       const result=await api("admin/settings",{method:"PUT",body:JSON.stringify({profile:values})});
       state.profile=result.profile;
-      notify("Business profile saved. New customer page loads will use the updated brand and contact details.");
+      notify("Business profile saved. Reload the customer website to see the new logo and contact details.");
       await renderPage();
-    }catch(error){notify(error.message);}
+    }catch(error){
+      statusMessage(status,error.message||"The profile could not be saved. Please try again.");
+      notify(error.message||"The profile could not be saved. Please try again.");
+    }finally{
+      if(saveButton.isConnected){
+        saveButton.disabled=false;
+        saveButton.textContent="Save complete business profile";
+      }
+    }
   });
 }
 function renderReviews() {
