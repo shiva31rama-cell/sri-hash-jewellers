@@ -539,7 +539,8 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
         .bind(newId("mtm"),accountId,net,id,"Old-gold exchange "+exchangeNumber,admin?.id||"",now,id),
       env.DB.prepare("INSERT INTO business_customer_ledger(id,customer_id,entry_type,reference_type,reference_id,debit_paise,credit_paise,note,created_at) SELECT ?,?,'old_gold_exchange','exchange',?,0,?,?,? WHERE EXISTS(SELECT 1 FROM business_exchanges WHERE id=?)")
         .bind(newId("clg"),customerId,id,finalValue,"Old-gold exchange "+exchangeNumber,now,id),
-      audit(env,admin,"exchange.recorded","exchange",id,{exchangeNumber,metalType:metal,purityPpt:purity,netWeightMg:net,fineWeightMg:fine,finalValuePaise:finalValue})
+      env.DB.prepare("INSERT INTO business_audit_log(id,actor_admin_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,'exchange.recorded','exchange',?,?,?,? WHERE EXISTS(SELECT 1 FROM business_exchanges WHERE id=?)")
+        .bind(newId("aud"),admin?.id||"",id,JSON.stringify({exchangeNumber,metalType:metal,purityPpt:purity,netWeightMg:net,fineWeightMg:fine,finalValuePaise:finalValue}),now,id)
     ]);
     if(!results?.[0]?.meta?.changes)return fail("Matching metal stock account changed or is unavailable.",409,"METAL_ACCOUNT_MISMATCH");
     if(!results?.[1]?.meta?.changes)return fail("Exchange could not be recorded.",409,"EXCHANGE_NOT_RECORDED");
