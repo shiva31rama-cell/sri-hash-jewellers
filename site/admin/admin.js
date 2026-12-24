@@ -1567,7 +1567,7 @@ async function renderPage() {
           $("#gold-save-status")?.setAttribute("hidden","");
           $(".gold-history-panel")?.setAttribute("hidden","");
           $("#gold-bill-preview")?.setAttribute("hidden","");
-          form.addEventListener("submit", event => {
+          form?.addEventListener("submit", event => {
             event.preventDefault();
             event.stopImmediatePropagation();
           }, true);
