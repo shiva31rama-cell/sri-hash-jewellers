@@ -48,7 +48,7 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [], businessReports: null };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [], businessReports: null, exchanges: [], paymentAccounts: null };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
@@ -1304,7 +1304,7 @@ function renderAccounts(){
  const configured=(data.accounts||[]).filter(x=>x.openingConfigured).length;
  return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Accounts & cash balances","Track payment-channel movement from an explicit opening balance plus recorded customer receipts, supplier payments and posted expenses.")+
  '<div class="notice warning">This is an operational cash-movement summary, not a complete statutory accounting ledger or profit calculation. Configure a verified opening balance and effective date for each payment channel. Unconfigured balances are not reliable cash-on-hand figures.</div>'+
- '<div class="business-overview-grid"><article><span>Outstanding customer receivables</span><strong>'+businessMoney(data.outstandingReceivables)+'</strong></article><article><span>Outstanding supplier payables</span><strong>'+businessMoney(data.outstandingPayables)+'</strong></article><article><span>Opening balances configured</span><strong>'+configured+' / '+(data.accounts||[]).length+'</strong></article><article><span>Channels requiring setup</span><strong>'+(data.accounts||[]).length-configured+'</strong></article></div>'+
+ '<div class="business-overview-grid"><article><span>Outstanding customer receivables</span><strong>'+businessMoney(data.outstandingReceivables)+'</strong></article><article><span>Outstanding supplier payables</span><strong>'+businessMoney(data.outstandingPayables)+'</strong></article><article><span>Customer advance / exchange credits</span><strong>'+businessMoney(data.customerAdvanceCredits)+'</strong></article><article><span>Opening balances configured</span><strong>'+configured+' / '+(data.accounts||[]).length+'</strong></article><article><span>Channels requiring setup</span><strong>'+(data.accounts||[]).length-configured+'</strong></article></div>'+
  '<section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">OPENING BALANCE CONTROL</span><h2>Set payment channel opening balance</h2><small>Use a verified physical / statement balance on the effective date.</small></div></div><div class="panel-body"><form id="biz-account-opening-form" class="form-grid">'+
  '<label class="field"><span>Payment channel *</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
  '<label class="field"><span>Account / drawer label</span><input name="accountLabel" maxlength="100" placeholder="Main cash drawer / UPI account"></label>'+
@@ -1333,7 +1333,7 @@ async function loadBusinessReports(from,to){
  state.businessReports=await api("admin/business/reports?"+query.toString());
 }
 function renderBusinessReports(){
- const data=state.businessReports||{sales:{},purchases:{},expenses:{},metalMovements:[],currentStock:[]};
+ const data=state.businessReports||{sales:{},purchases:{},expenses:{},exchanges:{},metalMovements:[],currentStock:[]};
  const moneyValue=value=>businessMoney(value||0);
  return pageHeader("BUSINESS & INSIGHTS / REPORTS","Business reports","Date-filtered sales, purchases, expenses, fine-metal movements and current inventory. Totals use posted transactions only.")+
  '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">REPORT FILTER</span><h2>Choose report period</h2></div><button type="button" class="action-btn" id="biz-report-export">Export CSV</button></div><div class="panel-body"><form id="biz-report-filter" class="form-grid">'+
@@ -1344,6 +1344,7 @@ function renderBusinessReports(){
  '<article><span>Sales</span><strong>'+moneyValue(data.sales.total)+'</strong><small>'+Number(data.sales.count||0)+' invoices</small></article>'+
  '<article><span>Purchases</span><strong>'+moneyValue(data.purchases.total)+'</strong><small>'+Number(data.purchases.count||0)+' receipts</small></article>'+
  '<article><span>Expenses</span><strong>'+moneyValue(data.expenses.total)+'</strong><small>'+Number(data.expenses.count||0)+' entries</small></article>'+
+ '<article><span>Old-gold exchange credits</span><strong>'+moneyValue(data.exchanges.total)+'</strong><small>'+Number(data.exchanges.count||0)+' exchange receipts · '+Number(data.exchanges.netWeightGrams||0).toFixed(3)+' g net metal</small></article>'+
  '<article><span>Sales less purchases & expenses</span><strong>'+moneyValue(Number(data.sales.total||0)-Number(data.purchases.total||0)-Number(data.expenses.total||0))+'</strong><small>Cash-flow comparison, not accounting profit</small></article></div>'+
  '<section class="panel"><div class="panel-head"><h2>Daily sales</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Invoices</th><th>Sales</th><th>Paid</th></tr></thead><tbody>'+
  ((data.sales.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td><td>'+moneyValue(x.paid)+'</td></tr>').join("")||'<tr><td colspan="4">No sales in this period.</td></tr>')+
@@ -1369,6 +1370,7 @@ function bindBusinessReports(){
   for(const x of d.sales.byDay||[])rows.push(["Sales",x.day,x.count,x.total,x.paid]);
   for(const x of d.purchases.byDay||[])rows.push(["Purchases",x.day,x.count,x.total,x.paid]);
   for(const x of d.expenses.byDay||[])rows.push(["Expenses",x.day,x.count,x.total,""]);
+  for(const x of d.exchanges.byDay||[])rows.push(["Old gold exchange",x.day,x.count,x.total,""]);
   const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const link=document.createElement("a");link.href=url;link.download="sri-hash-business-report-"+d.from+"-to-"+d.to+".csv";document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
