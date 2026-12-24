@@ -504,18 +504,18 @@ try {
   const uiLogoPublicPayload = await uiLogoPublicProfile.json();
   assert.ok(uiLogoPublicPayload.profile.brandLogoUrl, "Public profile must expose the saved logo URL.");
   assert.match(uiLogoPublicPayload.profile.brandLogoUrl, /^\/api\/media\//);
+  const clearCurrentBrandLogo = await owner.request.put(BASE_URL + "/api/admin/settings", {data:{profile:{brandLogoMediaId:""}}});
+  assert.equal(clearCurrentBrandLogo.status(), 200);
+  const trashBillLogo = await owner.request.delete(BASE_URL + "/api/admin/media/" + brandMediaId);
+  assert.equal(trashBillLogo.status(), 409, "A logo referenced by an issued bill snapshot must remain protected from Trash.");
+  assert.deepEqual(ownerErrors, [], "Owner page should not raise JavaScript errors.");
+
   await owner.setViewportSize({width:390,height:844});
   assert.equal(await owner.locator("#topbar-logout").isVisible(), true, "Sign out must remain visible on mobile layouts.");
   await owner.locator("#topbar-logout").click();
   await owner.locator("#auth-form").waitFor();
   const signedOutSession = await owner.request.get(BASE_URL + "/api/admin/session");
   assert.equal(signedOutSession.status(), 401, "Sign out must invalidate the owner session.");
-
-  const clearCurrentBrandLogo = await owner.request.put(BASE_URL + "/api/admin/settings", {data:{profile:{brandLogoMediaId:""}}});
-  assert.equal(clearCurrentBrandLogo.status(), 200);
-  const trashBillLogo = await owner.request.delete(BASE_URL + "/api/admin/media/" + brandMediaId);
-  assert.equal(trashBillLogo.status(), 409, "A logo referenced by an issued bill snapshot must remain protected from Trash.");
-  assert.deepEqual(ownerErrors, [], "Owner page should not raise JavaScript errors.");
 
   console.log(JSON.stringify({
     result: "SRI_HASH_READ_ONLY_BILLING_PASS",
