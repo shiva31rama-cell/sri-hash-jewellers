@@ -241,7 +241,7 @@ async function testAdmin(browser) {
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
   const visibleLabels = await page.locator(".mobile-admin-nav button").allTextContents();
-  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Catalogue", "Metal calculator", "Bill creation", "More"]);
+  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Inventory", "POS & sales", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
   const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
