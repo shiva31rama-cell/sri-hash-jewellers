@@ -183,7 +183,7 @@
       '<label class="field"><span>Bill layout · choose 1 of 10</span><select name="billTemplate" id="gold-bill-template">'+
       '<option value="classic">01 · Classic jewellery</option><option value="royal">02 · Royal gold</option><option value="minimal">03 · Minimal clean</option><option value="ledger">04 · Detailed ledger</option><option value="product">05 · Product showcase</option><option value="hallmark">06 · Hallmark certificate style</option><option value="compact">07 · Compact receipt</option><option value="heritage">08 · Heritage frame</option><option value="modern">09 · Modern business</option><option value="premium">10 · Premium signature</option></select></label>'+
       '<section class="panel editor-panel span-two" id="gold-photo-section"><div class="panel-head"><div><h2>Bill photographs</h2><small>Attach up to six private item images</small></div><span class="pill" id="gold-photo-count">0 / 6</span></div><div class="panel-body"><label class="field"><span>Choose item photos</span><input id="gold-bill-photos" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="field-help">Select up to six JPG, PNG, WEBP or AVIF photos. Maximum 8 MB each. Photos are stored privately in R2 and only appear inside this owner/customer bill.</small></label><div id="gold-photo-preview" class="gold-photo-preview" aria-live="polite"></div></div></section>'+
-      '<label class="field span-two"><span>Customer-facing note / special instructions</span><textarea name="customerNotes" maxlength="3000" rows="3" placeholder="Write any additional details you want printed on the customer copy — delivery instructions, exchange terms, product notes, agreed conditions, or other wording."></textarea></label>'+
+      '<label class="field span-two"><span>Your own words for the customer copy</span><textarea name="customerNotes" maxlength="3000" rows="3" placeholder="Write freely in your own words. This text appears on the customer bill and PDF."></textarea></label>'+
       '<label class="field span-two"><span>Private owner note · never printed on the customer copy</span><textarea name="notes" maxlength="1200" rows="2" placeholder="Internal note for your team only."></textarea></label>'+
       '<section class="panel editor-panel span-two" id="gold-payment-fields"><div class="panel-head"><h2>Payment received</h2><small>Record money received manually; this does not collect online payments.</small></div><div class="form-grid">'+
       '<label class="field"><span>Cash received · ₹</span><input name="cashPaid" type="number" min="0" step="0.01" value="0"></label>'+
@@ -191,7 +191,7 @@
       '<label class="field"><span>Other payment · ₹</span><input name="otherPaid" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field"><span>UPI transaction reference</span><input name="upiReference" maxlength="100" placeholder="Optional UPI reference"></label>'+
       '<label class="field span-two"><span>Payment note</span><input name="paymentNote" maxlength="300" placeholder="Optional payment details"></label></div></section>'+
-      '<section class="panel editor-panel span-two" id="gold-extra-fields-section"><div class="panel-head"><div><h2>Custom bill details</h2><small>Write your own labels and multi-line values</small></div><button class="secondary-btn" id="gold-add-extra-field" type="button">Add custom detail +</button></div><div class="panel-body"><div id="gold-extra-fields" class="form-grid"></div><small class="field-help">Add up to 12 owner-defined details in your own words: exchange details, old-gold deductions, order references, delivery commitments, stone descriptions, repair notes, custom terms or anything agreed with the customer. Each value supports multiple lines and is included in the saved bill and PDF.</small></div></section>'+
+      '<section class="panel editor-panel span-two" id="gold-extra-fields-section"><div class="panel-head"><div><h2>Your custom wording & details</h2><small>Add any extra information in your own words</small></div><button class="secondary-btn" id="gold-add-extra-field" type="button">Add custom detail +</button></div><div class="panel-body"><div id="gold-extra-fields" class="form-grid"></div><small class="field-help">Add up to 12 custom sections using your own heading and full description. Use them for exchange details, old-gold deductions, stone descriptions, repair notes, delivery commitments, special terms or anything agreed with the customer. Multi-line text is saved and printed on the bill and PDF.</small></div></section>'+
       '<div class="gold-tax-panel span-two"><label class="checkline"><input type="checkbox" name="gstEnabled" id="gold-gst-enabled"> Create GST tax invoice (registered businesses only)</label>'+
       '<div id="gold-tax-fields" hidden class="form-grid">'+
       '<label class="field"><span>Recipient GSTIN · if registered</span><input name="customerGstin" maxlength="15"></label>'+
@@ -393,19 +393,30 @@
   function loadExternalScript(src, ready, integrity) {
     if(ready())return Promise.resolve();
     return new Promise((resolve,reject)=>{
-      const existing=[...document.scripts].find(script=>script.src===src);
-      const script=existing||document.createElement("script");
-      const finish=()=>ready()?resolve():reject(new Error("PDF library loaded without its expected API."));
-      script.addEventListener("load",finish,{once:true});
-      script.addEventListener("error",()=>reject(new Error("Could not load the PDF export library.")),{once:true});
-      if(!existing){
-        script.src=src;
-        script.async=true;
-        script.crossOrigin="anonymous";
-        script.referrerPolicy="no-referrer";
-        script.integrity=integrity;
-        document.head.appendChild(script);
-      }
+      const previous=[...document.scripts].find(script=>script.src===src);
+      // A failed script element remains in the document. Reusing it leaves
+      // later export attempts waiting forever because its error event has passed.
+      if(previous)previous.remove();
+      const script=document.createElement("script");
+      let settled=false;
+      let timeout=0;
+      const finish=(error)=>{
+        if(settled)return;
+        settled=true;
+        window.clearTimeout(timeout);
+        if(error)reject(error);
+        else if(ready())resolve();
+        else reject(new Error("The PDF library loaded but did not expose its expected API."));
+      };
+      timeout=window.setTimeout(()=>finish(new Error("Timed out while loading the PDF export library. Check internet or CDN access.")),20000);
+      script.addEventListener("load",()=>finish(),{once:true});
+      script.addEventListener("error",()=>finish(new Error("Could not load the PDF export library from the CDN.")),{once:true});
+      script.src=src;
+      script.async=true;
+      script.crossOrigin="anonymous";
+      script.referrerPolicy="no-referrer";
+      script.integrity=integrity;
+      document.head.appendChild(script);
     });
   }
   async function exportBillPdf() {
@@ -448,7 +459,7 @@
       pdf.save(filename);
       notify("PDF downloaded: "+filename);
     }catch(error){
-      notify("Direct PDF export is unavailable in this browser. Opening the print dialog; choose “Save as PDF”.");
+      notify("PDF download failed: "+String(error?.message||"unknown error")+". Opening Print; choose “Save as PDF”.");
       printBill();
     }finally{
       if(button?.isConnected){button.disabled=false;button.textContent="Download PDF";}
@@ -483,6 +494,9 @@
     configureMetalFields(form,false);
     $("#gold-metal-type")?.addEventListener("change",()=>{configureMetalFields(form,true);preview();});
     $("#gold-add-extra-field")?.addEventListener("click",()=>addExtraField());
+    // Keep one visible, ready-to-write custom row in bill mode so the feature
+    // is obvious without requiring an extra click.
+    if(billMode && !$("#gold-extra-fields [data-extra-field]"))addExtraField();
     $("#gold-use-market-rate")?.addEventListener("click",()=>{
       const metal=form.elements.metalType.value,goldRate=marketRates.find(item=>item.metal===metal)||{};
       if(!goldRate.spotPrice){notify("A verified commercial live spot rate is not available for "+metal+". Refresh market rates after the provider account is properly licensed.");return;}
