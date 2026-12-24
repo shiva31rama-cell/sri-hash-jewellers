@@ -1,0 +1,358 @@
+import { json, fail, readJson, nowIso, text, newId, normalisePhone, validPhone } from "./http.js";
+
+const METALS = new Set(["gold","silver","diamond","platinum","palladium","other"]);
+const PAYMENT_METHODS = new Set(["cash","upi","bank_transfer","card","other"]);
+
+function paise(value, label, allowZero = true) {
+  const raw = String(value ?? (allowZero ? "0" : "")).trim();
+  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(raw)) throw new Error(label + " must be a valid amount with up to two decimal places.");
+  const [whole, fraction = ""] = raw.split(".");
+  const amount = Number(whole) * 100 + Number((fraction + "00").slice(0,2));
+  if (!Number.isSafeInteger(amount) || amount < 0 || (!allowZero && amount === 0)) throw new Error(label + " is outside the allowed range.");
+  return amount;
+}
+function mg(value, label) {
+  const raw = String(value ?? "0").trim();
+  if (!/^\\d{1,7}(?:\\.\\d{1,3})?$/.test(raw)) throw new Error(label + " must be a non-negative weight with up to three decimal places.");
+  const [whole, fraction = ""] = raw.split(".");
+  const result = Number(whole) * 1000 + Number((fraction + "000").slice(0,3));
+  if (!Number.isSafeInteger(result)) throw new Error(label + " is outside the allowed range.");
+  return result;
+}
+function qty(value, label = "Quantity", max = 10000) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1 || number > max) throw new Error(label + " must be a whole number between 1 and " + max + ".");
+  return number;
+}
+function money(value) { return Number(value || 0) / 100; }
+function grams(value) { return Number(value || 0) / 1000; }
+function code(prefix) {
+  return prefix + "-" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
+}
+async function rows(statement) {
+  const result = await statement.all();
+  return result.results || [];
+}
+function validateDate(value, label) {
+  const date = text(value,10);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) || new Date(date + "T00:00:00Z").toISOString().slice(0,10) !== date) {
+    throw new Error(label + " must be a valid YYYY-MM-DD date.");
+  }
+  return date;
+}
+function audit(env, admin, action, entityType, entityId, details = {}) {
+  return env.DB.prepare(
+    "INSERT INTO business_audit_log(id,actor_admin_id,action,entity_type,entity_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)"
+  ).bind(newId("aud"), admin?.id || "", action, entityType, entityId, JSON.stringify(details), nowIso());
+}
+function customerView(row) {
+  return {id:row.id,customerCode:row.customer_code,name:row.full_name,phone:row.phone,email:row.email,address:row.address,notes:row.notes,dateOfBirth:row.date_of_birth,anniversaryDate:row.anniversary_date,loyaltyPoints:Number(row.loyalty_points||0),status:row.status,createdAt:row.created_at};
+}
+function supplierView(row) {
+  return {id:row.id,supplierCode:row.supplier_code,name:row.name,phone:row.phone,email:row.email,gstin:row.gstin,address:row.address,notes:row.notes,status:row.status,createdAt:row.created_at};
+}
+function inventoryView(row) {
+  return {id:row.id,sku:row.sku,name:row.name,category:row.category,metalType:row.metal_type,grossWeight:grams(row.gross_weight_mg),stoneWeight:grams(row.stone_weight_mg),netWeight:grams(row.net_weight_mg),purityPpt:Number(row.purity_ppt||0),huid:row.huid,barcode:row.barcode,unitCost:money(row.unit_cost_paise),unitSalePrice:money(row.unit_sale_price_paise),stockQuantity:Number(row.stock_quantity||0),reorderLevel:Number(row.reorder_level||0),status:row.status,updatedAt:row.updated_at};
+}
+function amountFields(row) {
+  return {...row,subtotal:money(row.subtotal_paise),discount:money(row.discount_paise),tax:money(row.tax_paise),total:money(row.total_paise),paid:money(row.paid_paise),balance:money(Number(row.total_paise||0)-Number(row.paid_paise||0))};
+}
+async function createCustomerLedger(env, customerId, entryType, refType, refId, debit, credit, note) {
+  if (!customerId || (!debit && !credit)) return null;
+  return env.DB.prepare(
+    "INSERT INTO business_customer_ledger(id,customer_id,entry_type,reference_type,reference_id,debit_paise,credit_paise,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)"
+  ).bind(newId("clg"),customerId,entryType,refType,refId,debit,credit,text(note,300),nowIso());
+}
+async function handleBusinessRequest({request,env,path,method,url,admin}) {
+  if (!path.startsWith("admin/business/")) return null;
+
+  if (path === "admin/business/overview" && method === "GET") {
+    const today = new Date().toISOString().slice(0,10);
+    const month = today.slice(0,7);
+    const [salesToday,purchasesToday,salesMonth,customers,suppliers,inventory,expensesMonth,repairs,karigarJobs,stockByMetal,outstanding] = await Promise.all([
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise),0) AS n FROM business_sales WHERE status='issued' AND substr(sold_at,1,10)=?").bind(today).first(),
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise),0) AS n FROM business_purchases WHERE status='received' AND substr(purchased_at,1,10)=?").bind(today).first(),
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise),0) AS n FROM business_sales WHERE status='issued' AND substr(sold_at,1,7)=?").bind(month).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM business_customers WHERE status='active'").first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM business_suppliers WHERE status='active'").first(),
+      env.DB.prepare("SELECT COUNT(*) AS items,COALESCE(SUM(stock_quantity),0) AS pieces FROM inventory_items WHERE status='active'").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_expenses WHERE status='posted' AND substr(occurred_at,1,7)=?").bind(month).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM business_repairs WHERE status IN ('received','in_progress','ready')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM business_karigar_jobs WHERE status IN ('assigned','in_progress')").first(),
+      rows(env.DB.prepare("SELECT metal_type,COALESCE(SUM(net_weight_mg*stock_quantity),0) AS total_mg,COALESCE(SUM(stock_quantity),0) AS pieces FROM inventory_items WHERE status='active' GROUP BY metal_type ORDER BY metal_type")),
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_sales WHERE status='issued'").first()
+    ]);
+    return json({
+      period:{today,month},
+      salesToday:money(salesToday?.n),purchasesToday:money(purchasesToday?.n),salesMonth:money(salesMonth?.n),
+      activeCustomers:Number(customers?.n||0),activeSuppliers:Number(suppliers?.n||0),
+      inventoryItems:Number(inventory?.items||0),stockPieces:Number(inventory?.pieces||0),
+      expensesMonth:money(expensesMonth?.n),pendingRepairs:Number(repairs?.n||0),pendingKarigarJobs:Number(karigarJobs?.n||0),
+      outstandingReceivables:money(outstanding?.n),
+      stockByMetal:stockByMetal.map(row=>({metalType:row.metal_type,weightGrams:grams(row.total_mg),pieces:Number(row.pieces||0)}))
+    });
+  }
+
+  if (path === "admin/business/customers" && method === "GET") {
+    const search = text(url.searchParams.get("q"),80).toLowerCase();
+    const status = text(url.searchParams.get("status"),12) || "active";
+    const data = await rows(env.DB.prepare(
+      "SELECT * FROM business_customers WHERE (?='all' OR status=?) AND (?='' OR lower(full_name || ' ' || phone || ' ' || customer_code) LIKE ?) ORDER BY updated_at DESC LIMIT 500"
+    ).bind(status,status,search,"%" + search + "%"));
+    return json({customers:data.map(customerView)});
+  }
+  if (path === "admin/business/customers" && method === "POST") {
+    const input = await readJson(request,8_000);
+    const name = text(input.name,120), phone = normalisePhone(text(input.phone,24));
+    if (!name) return fail("Customer name is required.",400,"VALIDATION_ERROR");
+    if (phone && !validPhone(phone)) return fail("Enter a valid customer phone number.",400,"VALIDATION_ERROR");
+    const id=newId("cus"), customerCode=code("CUS"), now=nowIso();
+    await env.DB.prepare(
+      "INSERT INTO business_customers(id,customer_code,full_name,phone,phone_normalized,email,address,notes,date_of_birth,anniversary_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+    ).bind(id,customerCode,name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),now,now).run();
+    await audit(env,admin,"customer.created","customer",id,{customerCode}).run();
+    return json({ok:true,id,customerCode},201);
+  }
+  if (path.startsWith("admin/business/customers/") && method === "PUT") {
+    const id=decodeURIComponent(path.split("/")[3]||""), input=await readJson(request,8_000);
+    const name=text(input.name,120), phone=normalisePhone(text(input.phone,24));
+    if(!name)return fail("Customer name is required.",400,"VALIDATION_ERROR");
+    if(phone&&!validPhone(phone))return fail("Enter a valid customer phone number.",400,"VALIDATION_ERROR");
+    const result=await env.DB.prepare(
+      "UPDATE business_customers SET full_name=?,phone=?,phone_normalized=?,email=?,address=?,notes=?,date_of_birth=?,anniversary_date=?,updated_at=? WHERE id=? AND status='active'"
+    ).bind(name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),nowIso(),id).run();
+    if(!result.meta?.changes)return fail("Customer not found or archived.",404,"NOT_FOUND");
+    await audit(env,admin,"customer.updated","customer",id).run();
+    return json({ok:true});
+  }
+  if (path.startsWith("admin/business/customers/") && path.endsWith("/archive") && method === "POST") {
+    const id=decodeURIComponent(path.split("/")[3]||"");
+    const result=await env.DB.prepare("UPDATE business_customers SET status='archived',updated_at=? WHERE id=? AND status='active'").bind(nowIso(),id).run();
+    if(!result.meta?.changes)return fail("Customer not found or already archived.",404,"NOT_FOUND");
+    await audit(env,admin,"customer.archived","customer",id).run();
+    return json({ok:true});
+  }
+  if (path.startsWith("admin/business/customers/") && path.endsWith("/ledger") && method === "GET") {
+    const id=decodeURIComponent(path.split("/")[3]||"");
+    const customer=await env.DB.prepare("SELECT id,customer_code,full_name,phone FROM business_customers WHERE id=?").bind(id).first();
+    if(!customer)return fail("Customer not found.",404,"NOT_FOUND");
+    const entries=await rows(env.DB.prepare("SELECT * FROM business_customer_ledger WHERE customer_id=? ORDER BY created_at DESC LIMIT 500").bind(id));
+    const balance=entries.reduce((sum,row)=>sum+Number(row.debit_paise||0)-Number(row.credit_paise||0),0);
+    return json({customer,entries:entries.map(row=>({...row,debit:money(row.debit_paise),credit:money(row.credit_paise)})),balance:money(balance)});
+  }
+
+  if (path === "admin/business/suppliers" && method === "GET") {
+    const search=text(url.searchParams.get("q"),80).toLowerCase();
+    const data=await rows(env.DB.prepare("SELECT * FROM business_suppliers WHERE status='active' AND (?='' OR lower(name || ' ' || phone || ' ' || supplier_code) LIKE ?) ORDER BY name COLLATE NOCASE LIMIT 500").bind(search,"%" + search + "%"));
+    return json({suppliers:data.map(supplierView)});
+  }
+  if (path === "admin/business/suppliers" && method === "POST") {
+    const input=await readJson(request,8_000),name=text(input.name,140),phone=normalisePhone(text(input.phone,24));
+    if(!name)return fail("Supplier name is required.",400,"VALIDATION_ERROR");
+    if(phone&&!validPhone(phone))return fail("Enter a valid supplier phone number.",400,"VALIDATION_ERROR");
+    const id=newId("sup"),supplierCode=code("SUP"),now=nowIso();
+    await env.DB.prepare("INSERT INTO business_suppliers(id,supplier_code,name,phone,phone_normalized,email,gstin,address,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(id,supplierCode,name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.gstin,20).toUpperCase(),text(input.address,500),text(input.notes,1000),now,now).run();
+    await audit(env,admin,"supplier.created","supplier",id,{supplierCode}).run();
+    return json({ok:true,id,supplierCode},201);
+  }
+
+  if (path === "admin/business/inventory" && method === "GET") {
+    const search=text(url.searchParams.get("q"),80).toLowerCase(),metal=text(url.searchParams.get("metal"),20),low=url.searchParams.get("low")==="1";
+    const data=await rows(env.DB.prepare(
+      "SELECT * FROM inventory_items WHERE status='active' AND (?='' OR metal_type=?) AND (?=0 OR stock_quantity<=reorder_level) AND (?='' OR lower(name || ' ' || sku || ' ' || category || ' ' || huid) LIKE ?) ORDER BY updated_at DESC LIMIT 500"
+    ).bind(metal,metal,low?1:0,search,"%" + search + "%"));
+    return json({items:data.map(inventoryView)});
+  }
+  if (path === "admin/business/inventory" && method === "POST") {
+    const input=await readJson(request,8_000),sku=text(input.sku,64).toUpperCase().replace(/[^A-Z0-9._-]/g,"");
+    const name=text(input.name,140),category=text(input.category,80),metalType=text(input.metalType,20).toLowerCase();
+    if(!sku||!name||!category)return fail("SKU, item name and category are required.",400,"VALIDATION_ERROR");
+    if(!METALS.has(metalType))return fail("Choose a valid metal or product type.",400,"VALIDATION_ERROR");
+    const gross=mg(input.grossWeight,"Gross weight"),stone=mg(input.stoneWeight,"Stone weight");
+    if(stone>gross)return fail("Stone weight cannot exceed gross weight.",400,"VALIDATION_ERROR");
+    const net=gross-stone,purity=Number(input.purityPpt||0),opening=Number(input.openingQuantity||0),reorder=Number(input.reorderLevel||0);
+    if(!Number.isInteger(purity)||purity<0||purity>1000)return fail("Purity must be between 0 and 1000 parts per thousand.",400,"VALIDATION_ERROR");
+    if(!Number.isInteger(opening)||opening<0||opening>10000||!Number.isInteger(reorder)||reorder<0||reorder>10000)return fail("Opening stock and reorder levels must be whole numbers from 0 to 10,000.",400,"VALIDATION_ERROR");
+    const cost=paise(input.unitCost,"Unit cost"),salePrice=paise(input.unitSalePrice,"Unit sale price");
+    const id=newId("itm"),now=nowIso();
+    const statements=[
+      env.DB.prepare("INSERT INTO inventory_items(id,sku,name,category,metal_type,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,huid,barcode,unit_cost_paise,unit_sale_price_paise,stock_quantity,reorder_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(id,sku,name,category,metalType,gross,stone,net,purity,text(input.huid,40).toUpperCase(),text(input.barcode,80),cost,salePrice,opening,reorder,now,now),
+      ...(opening>0?[env.DB.prepare("INSERT INTO inventory_movements(id,item_id,movement_type,quantity_delta,net_weight_mg_delta,unit_cost_paise,reference_type,reference_id,note,actor_admin_id,created_at) VALUES(?,?,'opening_stock',?,?,?,?,?,?,?,?)")
+        .bind(newId("mov"),id,opening,net*opening,cost,"inventory_item",id,"Opening stock recorded at item creation.",admin?.id||"",now)]:[]),
+      audit(env,admin,"inventory.item_created","inventory_item",id,{sku,openingQuantity:opening})
+    ];
+    await env.DB.batch(statements);
+    return json({ok:true,id,sku},201);
+  }
+  if (path.startsWith("admin/business/inventory/") && path.endsWith("/adjust") && method === "POST") {
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000);
+    const delta=Number(input.quantityDelta),reason=text(input.reason,300);
+    if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>10000)return fail("Enter a non-zero whole-number stock adjustment up to 10,000 pieces.",400,"VALIDATION_ERROR");
+    if(!reason)return fail("An adjustment reason is required.",400,"VALIDATION_ERROR");
+    const item=await env.DB.prepare("SELECT id,sku,net_weight_mg,unit_cost_paise FROM inventory_items WHERE id=? AND status='active'").bind(id).first();
+    if(!item)return fail("Inventory item not found.",404,"NOT_FOUND");
+    try {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE inventory_items SET stock_quantity=stock_quantity+?,updated_at=? WHERE id=?").bind(delta,nowIso(),id),
+        env.DB.prepare("INSERT INTO inventory_movements(id,item_id,movement_type,quantity_delta,net_weight_mg_delta,unit_cost_paise,reference_type,reference_id,note,actor_admin_id,created_at) VALUES(?,?,'adjustment',?,?,?,?,?,?,?,?)")
+          .bind(newId("mov"),id,delta,Number(item.net_weight_mg)*delta,Number(item.unit_cost_paise||0),"manual_adjustment",id,reason,admin?.id||"",nowIso()),
+        audit(env,admin,"inventory.adjusted","inventory_item",id,{sku:item.sku,quantityDelta:delta,reason})
+      ]);
+    } catch(error) {
+      if(String(error?.message||error).includes("CHECK constraint"))return fail("This adjustment would make stock negative. Check the current quantity.",409,"INSUFFICIENT_STOCK");
+      throw error;
+    }
+    return json({ok:true});
+  }
+
+  if (path === "admin/business/purchases" && method === "GET") {
+    const data=await rows(env.DB.prepare("SELECT p.*,s.name AS supplier_name FROM business_purchases p LEFT JOIN business_suppliers s ON s.id=p.supplier_id ORDER BY p.created_at DESC LIMIT 300"));
+    return json({purchases:data.map(row=>({...amountFields(row),supplierName:row.supplier_name||row.supplier_name_snapshot}))});
+  }
+  if (path === "admin/business/purchases" && method === "POST") {
+    const input=await readJson(request,32_000),lines=Array.isArray(input.lines)?input.lines:[];
+    if(!lines.length||lines.length>30)return fail("Add between 1 and 30 purchase line items.",400,"VALIDATION_ERROR");
+    const supplierId=text(input.supplierId,80);
+    let supplierName=text(input.supplierName,140);
+    if(supplierId){const supplier=await env.DB.prepare("SELECT id,name FROM business_suppliers WHERE id=? AND status='active'").bind(supplierId).first();if(!supplier)return fail("Select an active supplier.",400,"VALIDATION_ERROR");supplierName=supplier.name;}
+    const seen=new Set(),prepared=[];
+    let subtotal=0;
+    for(const line of lines){
+      const sku=text(line.sku,64).toUpperCase().replace(/[^A-Z0-9._-]/g,""),name=text(line.name,140),category=text(line.category,80),metal=text(line.metalType,20).toLowerCase();
+      if(!sku||!name||!category||!METALS.has(metal))return fail("Every purchase line needs a SKU, name, category and valid metal type.",400,"VALIDATION_ERROR");
+      if(seen.has(sku))return fail("A purchase cannot contain the same SKU more than once.",400,"DUPLICATE_SKU");
+      seen.add(sku);
+      const quantity=qty(line.quantity,"Purchase quantity"),gross=mg(line.grossWeight,"Gross weight"),stone=mg(line.stoneWeight,"Stone weight");
+      if(stone>gross)return fail("Stone weight cannot exceed gross weight.",400,"VALIDATION_ERROR");
+      const purity=Number(line.purityPpt||0);if(!Number.isInteger(purity)||purity<0||purity>1000)return fail("Purity must be between 0 and 1000 parts per thousand.",400,"VALIDATION_ERROR");
+      const unitCost=paise(line.unitCost,"Unit cost"),lineTotal=unitCost*quantity;
+      if(!Number.isSafeInteger(lineTotal))return fail("Purchase line total is too large.",400,"VALIDATION_ERROR");
+      const existing=await env.DB.prepare("SELECT id,metal_type,net_weight_mg,purity_ppt FROM inventory_items WHERE sku=?").bind(sku).first();
+      if(existing&&(existing.metal_type!==metal||Number(existing.net_weight_mg)!==gross-stone||Number(existing.purity_ppt)!==purity))return fail("SKU "+sku+" already exists with different metal, net weight or purity. Use a new SKU for a different item.",409,"SKU_MISMATCH");
+      prepared.push({sku,name,category,metal,quantity,gross,stone,net:gross-stone,purity,huid:text(line.huid,40).toUpperCase(),barcode:text(line.barcode,80),unitCost,lineTotal,itemId:existing?.id||newId("itm")});
+      subtotal+=lineTotal;
+    }
+    const discount=paise(input.discount,"Discount"),tax=paise(input.tax,"Tax");
+    if(discount>subtotal)return fail("Discount cannot exceed the purchase subtotal.",400,"VALIDATION_ERROR");
+    const total=subtotal-discount+tax,paid=paise(input.paid,"Initial payment");
+    if(paid>total)return fail("Initial supplier payment cannot exceed the purchase total.",400,"VALIDATION_ERROR");
+    const id=newId("pur"),purchaseNumber=code("PUR"),now=nowIso(),purchasedAt=input.purchasedAt?validateDate(input.purchasedAt,"Purchase date")+"T12:00:00.000Z":now;
+    const statements=[env.DB.prepare("INSERT INTO business_purchases(id,purchase_number,supplier_id,supplier_name_snapshot,supplier_invoice_number,status,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,notes,purchased_at,received_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'received',?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(id,purchaseNumber,supplierId||null,supplierName,text(input.supplierInvoiceNumber,100),subtotal,discount,tax,total,paid,text(input.notes,1000),purchasedAt,now,admin?.id||"",now,now)];
+    for(const line of prepared){
+      statements.push(env.DB.prepare("INSERT INTO inventory_items(id,sku,name,category,metal_type,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,huid,barcode,unit_cost_paise,stock_quantity,reorder_level,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?) ON CONFLICT(sku) DO NOTHING")
+        .bind(line.itemId,line.sku,line.name,line.category,line.metal,line.gross,line.stone,line.net,line.purity,line.huid,line.barcode,line.unitCost,now,now));
+      statements.push(env.DB.prepare("UPDATE inventory_items SET stock_quantity=stock_quantity+?,unit_cost_paise=?,updated_at=? WHERE sku=?")
+        .bind(line.quantity,line.unitCost,now,line.sku));
+      statements.push(env.DB.prepare("INSERT INTO business_purchase_lines(id,purchase_id,item_id,sku_snapshot,item_name_snapshot,category_snapshot,metal_type_snapshot,quantity,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,unit_cost_paise,line_total_paise,created_at) SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM inventory_items WHERE sku=?")
+        .bind(newId("pln"),id,line.sku,line.name,line.category,line.metal,line.quantity,line.gross,line.stone,line.net,line.purity,line.unitCost,line.lineTotal,now,line.sku));
+      statements.push(env.DB.prepare("INSERT INTO inventory_movements(id,item_id,movement_type,quantity_delta,net_weight_mg_delta,unit_cost_paise,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,id,'purchase_in',?,?,?,?,?,?,?,? FROM inventory_items WHERE sku=?")
+        .bind(newId("mov"),line.quantity,line.net*line.quantity,line.unitCost,"purchase",id,"Purchase received: "+purchaseNumber,admin?.id||"",now,line.sku));
+    }
+    if(paid>0)statements.push(env.DB.prepare("INSERT INTO business_supplier_payments(id,purchase_id,supplier_id,method,amount_paise,reference,note,paid_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+      .bind(newId("spm"),id,supplierId||null,text(input.paymentMethod,20)||"cash",paid,text(input.paymentReference,100),text(input.paymentNote,300),now,now));
+    statements.push(audit(env,admin,"purchase.received","purchase",id,{purchaseNumber,totalPaise:total,lines:prepared.length}));
+    try{await env.DB.batch(statements);}catch(error){if(String(error?.message||error).includes("CHECK constraint"))return fail("The purchase could not be received because a stock constraint failed. Check the SKU and quantity details.",409,"PURCHASE_CONFLICT");throw error;}
+    return json({ok:true,id,purchaseNumber,total:money(total)},201);
+  }
+
+  if (path === "admin/business/sales" && method === "GET") {
+    const data=await rows(env.DB.prepare("SELECT * FROM business_sales ORDER BY created_at DESC LIMIT 300"));
+    return json({sales:data.map(amountFields)});
+  }
+  if (path === "admin/business/sales" && method === "POST") {
+    const input=await readJson(request,24_000),lines=Array.isArray(input.lines)?input.lines:[];
+    if(!lines.length||lines.length>20)return fail("Add between 1 and 20 sale line items.",400,"VALIDATION_ERROR");
+    const customerId=text(input.customerId,80);
+    let customerName=text(input.customerName,120),customerPhone=text(input.customerPhone,24);
+    if(customerId){const customer=await env.DB.prepare("SELECT id,full_name,phone FROM business_customers WHERE id=? AND status='active'").bind(customerId).first();if(!customer)return fail("Select an active customer.",400,"VALIDATION_ERROR");customerName=customer.full_name;customerPhone=customer.phone;}
+    const prepared=[];let subtotal=0;
+    for(const line of lines){
+      const itemId=text(line.itemId,80),quantity=qty(line.quantity,"Sale quantity",1000),unitPrice=paise(line.unitPrice,"Unit sale price");
+      const item=await env.DB.prepare("SELECT id,sku,name,metal_type,net_weight_mg,stock_quantity FROM inventory_items WHERE id=? AND status='active'").bind(itemId).first();
+      if(!item)return fail("One of the selected inventory items is unavailable.",409,"ITEM_UNAVAILABLE");
+      if(Number(item.stock_quantity)<quantity)return fail("Insufficient stock for "+item.sku+". Available quantity: "+item.stock_quantity+".",409,"INSUFFICIENT_STOCK");
+      const lineTotal=unitPrice*quantity;if(!Number.isSafeInteger(lineTotal))return fail("Sale line total is too large.",400,"VALIDATION_ERROR");
+      prepared.push({item,quantity,unitPrice,lineTotal});subtotal+=lineTotal;
+    }
+    const discount=paise(input.discount,"Discount");if(discount>subtotal)return fail("Discount cannot exceed the sale subtotal.",400,"VALIDATION_ERROR");
+    const taxRate=Number(input.taxRateBps||0);if(!Number.isInteger(taxRate)||taxRate<0||taxRate>2800)return fail("Tax rate must be between 0 and 28 percent.",400,"VALIDATION_ERROR");
+    const tax=Math.round((subtotal-discount)*taxRate/10000),total=subtotal-discount+tax,paid=paise(input.paid,"Initial payment");
+    if(paid>total)return fail("Initial payment cannot exceed the invoice total.",400,"VALIDATION_ERROR");
+    const method=text(input.paymentMethod,20)||"cash";if(!PAYMENT_METHODS.has(method))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
+    const id=newId("sal"),invoiceNumber=code("SHJ"),now=nowIso(),soldAt=input.soldAt?validateDate(input.soldAt,"Sale date")+"T12:00:00.000Z":now;
+    const statements=[env.DB.prepare("INSERT INTO business_sales(id,invoice_number,customer_id,customer_name_snapshot,customer_phone_snapshot,status,subtotal_paise,discount_paise,tax_rate_bps,tax_paise,total_paise,paid_paise,notes,sold_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'issued',?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(id,invoiceNumber,customerId||null,customerName,customerPhone,subtotal,discount,taxRate,tax,total,paid,text(input.notes,1000),soldAt,admin?.id||"",now,now)];
+    for(const line of prepared){
+      statements.push(env.DB.prepare("INSERT INTO business_sale_lines(id,sale_id,item_id,sku_snapshot,item_name_snapshot,metal_type_snapshot,quantity,net_weight_mg,unit_price_paise,line_total_paise,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(newId("sln"),id,line.item.id,line.item.sku,line.item.name,line.item.metal_type,line.quantity,Number(line.item.net_weight_mg),line.unitPrice,line.lineTotal,now));
+      statements.push(env.DB.prepare("UPDATE inventory_items SET stock_quantity=stock_quantity-?,updated_at=? WHERE id=?")
+        .bind(line.quantity,now,line.item.id));
+      statements.push(env.DB.prepare("INSERT INTO inventory_movements(id,item_id,movement_type,quantity_delta,net_weight_mg_delta,unit_cost_paise,reference_type,reference_id,note,actor_admin_id,created_at) VALUES(?,?,'sale_out',?,?,?,?,?,?,?,?)")
+        .bind(newId("mov"),line.item.id,-line.quantity,-Number(line.item.net_weight_mg)*line.quantity,0,"sale",id,"Sold on invoice "+invoiceNumber,admin?.id||"",now));
+    }
+    if(paid>0)statements.push(env.DB.prepare("INSERT INTO business_sale_payments(id,sale_id,method,amount_paise,reference,note,received_at,created_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(newId("pay"),id,method,paid,text(input.paymentReference,100),text(input.paymentNote,300),now,now));
+    if(customerId){
+      statements.push(await createCustomerLedger(env,customerId,"sale","sale",id,total,0,"Invoice "+invoiceNumber));
+      if(paid>0)statements.push(await createCustomerLedger(env,customerId,"payment","sale",id,0,paid,"Initial payment for "+invoiceNumber));
+    }
+    statements.push(audit(env,admin,"sale.created","sale",id,{invoiceNumber,totalPaise:total,lineCount:prepared.length}));
+    try{await env.DB.batch(statements);}catch(error){if(String(error?.message||error).includes("CHECK constraint"))return fail("Sale not completed. Stock may have changed; refresh the inventory and try again.",409,"INSUFFICIENT_STOCK");throw error;}
+    return json({ok:true,id,invoiceNumber,subtotal:money(subtotal),discount:money(discount),tax:money(tax),total:money(total),paid:money(paid),balance:money(total-paid)},201);
+  }
+  if(path.startsWith("admin/business/sales/")&&path.endsWith("/payments")&&method==="POST"){
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000);
+    const amount=paise(input.amount,"Payment amount",false),methodName=text(input.method,20)||"cash";
+    if(!PAYMENT_METHODS.has(methodName))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
+    const sale=await env.DB.prepare("SELECT id,customer_id,invoice_number,total_paise,paid_paise,status FROM business_sales WHERE id=?").bind(id).first();
+    if(!sale)return fail("Sale not found.",404,"NOT_FOUND");
+    if(sale.status!=="issued")return fail("Payments cannot be added to a void sale.",409,"SALE_VOID");
+    if(amount>Number(sale.total_paise)-Number(sale.paid_paise))return fail("Payment cannot exceed the outstanding invoice balance.",400,"OVERPAYMENT");
+    const now=nowIso(),paymentId=newId("pay");
+    const statements=[
+      env.DB.prepare("UPDATE business_sales SET paid_paise=paid_paise+?,updated_at=? WHERE id=?").bind(amount,now,id),
+      env.DB.prepare("INSERT INTO business_sale_payments(id,sale_id,method,amount_paise,reference,note,received_at,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(paymentId,id,methodName,amount,text(input.reference,100),text(input.note,300),now,now),
+    ];
+    if(sale.customer_id)statements.push(await createCustomerLedger(env,sale.customer_id,"payment","sale",id,0,amount,"Payment against "+sale.invoice_number));
+    statements.push(audit(env,admin,"sale.payment_received","sale",id,{paymentId,amountPaise:amount,method:methodName}));
+    await env.DB.batch(statements);
+    return json({ok:true,paymentId,balance:money(Number(sale.total_paise)-Number(sale.paid_paise)-amount)});
+  }
+
+  if (path === "admin/business/expenses" && method === "GET") {
+    const data=await rows(env.DB.prepare("SELECT * FROM business_expenses ORDER BY occurred_at DESC,created_at DESC LIMIT 500"));
+    return json({expenses:data.map(row=>({...row,amount:money(row.amount_paise)}))});
+  }
+  if (path === "admin/business/expenses" && method === "POST") {
+    const input=await readJson(request,8_000),category=text(input.category,80),description=text(input.description,300),amount=paise(input.amount,"Expense amount",false),methodName=text(input.paymentMethod,20)||"cash";
+    if(!category||!description)return fail("Expense category and description are required.",400,"VALIDATION_ERROR");
+    if(!PAYMENT_METHODS.has(methodName))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
+    const id=newId("exp"),expenseNumber=code("EXP"),now=nowIso(),occurredAt=input.date?validateDate(input.date,"Expense date")+"T12:00:00.000Z":now;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_expenses(id,expense_number,category,description,amount_paise,payment_method,reference,status,occurred_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'posted',?,?,?,?)")
+        .bind(id,expenseNumber,category,description,amount,methodName,text(input.reference,100),occurredAt,admin?.id||"",now,now),
+      audit(env,admin,"expense.created","expense",id,{expenseNumber,amountPaise:amount,category})
+    ]);
+    return json({ok:true,id,expenseNumber},201);
+  }
+  if(path.startsWith("admin/business/expenses/")&&path.endsWith("/void")&&method==="POST"){
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,2_000),reason=text(input.reason,300);
+    if(!reason)return fail("A reason is required to void an expense.",400,"VALIDATION_ERROR");
+    const result=await env.DB.prepare("UPDATE business_expenses SET status='void',updated_at=? WHERE id=? AND status='posted'").bind(nowIso(),id).run();
+    if(!result.meta?.changes)return fail("Expense not found or already void.",404,"NOT_FOUND");
+    await audit(env,admin,"expense.voided","expense",id,{reason}).run();
+    return json({ok:true});
+  }
+
+  if(path==="admin/business/audit"&&method==="GET"){
+    const data=await rows(env.DB.prepare("SELECT id,actor_admin_id,action,entity_type,entity_id,details_json,created_at FROM business_audit_log ORDER BY created_at DESC LIMIT 200"));
+    return json({entries:data.map(row=>({...row,details:(()=>{try{return JSON.parse(row.details_json||"{}")}catch{return {}}})()}))});
+  }
+
+  return null;
+}
+
+export { handleBusinessRequest };
