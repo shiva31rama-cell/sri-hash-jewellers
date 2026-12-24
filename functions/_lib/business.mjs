@@ -553,7 +553,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const methods=["cash","upi","bank_transfer","card","other"];
     const accounts=await Promise.all(methods.map(async method=>{
       const opening=openings.find(row=>row.payment_method===method);
-      const start=opening?.effective_from||"0000-01-01",end=nowIso();
+      const start=opening?.effective_from||"0000-01-01",end=indiaDate();
       const [received,supplierPaid,expenses]=await Promise.all([
         env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_sale_payments WHERE method=? AND substr(received_at,1,10)>=? AND substr(received_at,1,10)<=substr(?,1,10)").bind(method,start,end).first(),
         env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_supplier_payments WHERE method=? AND substr(paid_at,1,10)>=? AND substr(paid_at,1,10)<=substr(?,1,10)").bind(method,start,end).first(),
