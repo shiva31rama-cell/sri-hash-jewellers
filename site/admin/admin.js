@@ -1099,32 +1099,116 @@ function bindPurchases(){
    catch(err){notify(err.message);b.disabled=false;}
  }));
 }
+function posLineMarkup(stock,index){
+ const options=stock.map(x=>'<option value="'+esc(x.id)+'" data-price="'+esc(x.unitSalePrice)+'" data-stock="'+esc(x.stockQuantity)+'">'+esc(x.sku)+' · '+esc(x.name)+' · '+x.stockQuantity+' available</option>').join("");
+ return '<article class="pos-line" data-pos-line><div class="pos-line-head"><strong>Item '+(index+1)+'</strong><button class="action-btn" type="button" data-pos-remove '+(index===0?'disabled':'')+'>Remove</button></div>'+
+ '<label class="field"><span>Inventory item *</span><select name="itemId" '+(index===0?'id="biz-pos-item"':'')+' required><option value="">Choose stock</option>'+options+'</select></label>'+
+ '<label class="field"><span>Quantity</span><input name="quantity" type="number" min="1" max="1000" value="1" required></label>'+
+ '<label class="field"><span>Unit selling price (₹)</span><input name="unitPrice" '+(index===0?'id="biz-pos-price"':'')+' type="number" min="0.01" step="0.01" required></label>'+
+ '<div class="pos-line-total"><span>Line total</span><strong data-pos-line-total>₹0.00</strong></div></article>';
+}
+function updatePosTotals(form){
+ let subtotal=0;
+ form.querySelectorAll("[data-pos-line]").forEach(row=>{
+  const quantity=Math.max(0,Number(row.querySelector('[name="quantity"]')?.value||0));
+  const price=Math.max(0,Number(row.querySelector('[name="unitPrice"]')?.value||0));
+  const line=Number.isFinite(quantity*price)?quantity*price:0;
+  subtotal+=line;
+  row.querySelector("[data-pos-line-total]").textContent=businessMoney(line);
+ });
+ const discount=Math.max(0,Number(form.elements.discount?.value||0));
+ const rate=Math.max(0,Number(form.elements.taxRateBps?.value||0));
+ const taxable=Math.max(0,subtotal-discount);
+ const tax=Math.round(taxable*rate)/10000;
+ const total=taxable+tax;
+ const paid=Math.max(0,Number(form.elements.paid?.value||0));
+ const summary=form.querySelector("#biz-pos-totals");
+ if(summary){
+  summary.querySelector("[data-pos-subtotal]").textContent=businessMoney(subtotal);
+  summary.querySelector("[data-pos-tax]").textContent=businessMoney(tax);
+  summary.querySelector("[data-pos-total]").textContent=businessMoney(total);
+  summary.querySelector("[data-pos-balance]").textContent=businessMoney(Math.max(0,total-paid));
+ }
+}
 function renderPos(){
  const stock=state.inventory.filter(x=>x.stockQuantity>0);
- return pageHeader("BUSINESS OPERATIONS / POINT OF SALE","POS & sales","Create a sales invoice. Stock, payment and customer ledger entries are posted together.")+
- '<section class="panel editor-panel"><div class="panel-head"><h2>Create sales invoice</h2><small>Initial release: one SKU per invoice.</small></div><div class="panel-body"><form id="biz-pos-form" class="form-grid">'+
+ return pageHeader("BUSINESS OPERATIONS / POINT OF SALE","POS & sales","Create a multi-item sales invoice. Stock, payment and customer ledger entries are posted together.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Create sales invoice</h2><small>Up to 20 stock items per invoice.</small></div><div class="panel-body"><form id="biz-pos-form" class="form-grid">'+
  '<label class="field"><span>Customer</span><select name="customerId"><option value="">Walk-in customer</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.customerCode)+'</option>').join("")+'</select></label>'+
- '<label class="field"><span>Inventory item *</span><select name="itemId" id="biz-pos-item" required><option value="">Choose stock</option>'+stock.map(x=>'<option value="'+esc(x.id)+'" data-price="'+esc(x.unitSalePrice)+'">'+esc(x.sku)+' · '+esc(x.name)+' · '+x.stockQuantity+' available</option>').join("")+'</select></label>'+
- '<label class="field"><span>Quantity</span><input name="quantity" type="number" min="1" max="1000" value="1"></label><label class="field"><span>Unit selling price (₹)</span><input name="unitPrice" id="biz-pos-price" type="number" min="0.01" step="0.01" required></label>'+
+ '<div class="pos-lines-wrap span-two"><div class="pos-lines-head"><div><h3>Invoice items</h3><p>Select stock items and quantities. Prices are captured on this invoice.</p></div><button class="action-btn" id="biz-pos-add-line" type="button" '+(stock.length?'':'disabled')+'>＋ Add item</button></div><div id="biz-pos-lines">'+(stock.length?posLineMarkup(stock,0):'<div class="blank-state">No available stock. Receive or register inventory before creating a sale.</div>')+'</div></div>'+
  '<label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Tax rate</span><select name="taxRateBps"><option value="0">0%</option><option value="300">3%</option><option value="500">5%</option><option value="1200">12%</option><option value="1800">18%</option><option value="2800">28%</option></select></label>'+
  '<label class="field"><span>Payment received (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
  '<label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label><label class="field"><span>Sale date</span><input name="soldAt" type="date" value="'+indiaBusinessDateInput()+'"></label>'+
  '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>'+
- '<div class="notice span-two">The selling price is entered by the operator. This POS screen does not replace the existing detailed jewellery bill workflow or legal GST invoice review.</div>'+
- '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(stock.length?"":"disabled")+'>Create sale & reduce stock</button><span id="biz-pos-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<div class="pos-totals span-two" id="biz-pos-totals"><div><span>Subtotal</span><strong data-pos-subtotal>₹0.00</strong></div><div><span>Tax</span><strong data-pos-tax>₹0.00</strong></div><div><span>Invoice total</span><strong data-pos-total>₹0.00</strong></div><div><span>Balance after payment</span><strong data-pos-balance>₹0.00</strong></div></div>'+
+ '<div class="notice span-two">This stock-ledger POS records SKU-level sales and payment movements. It does not replace the existing detailed gold bill workflow or statutory GST invoice review. Historical rates and amounts are stored with each sale.</div>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(stock.length?'':'disabled')+'>Create sale & reduce stock</button><span id="biz-pos-status" class="form-inline-status"></span></div></form></div></section>'+
  '<section class="panel"><div class="panel-head"><h2>Recent sales</h2><small>'+state.sales.length+' invoices</small></div><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th></th></tr></thead><tbody>'+
  (state.sales.length?state.sales.map(x=>'<tr><td>'+esc(x.invoice_number)+'</td><td>'+esc(x.customer_name_snapshot||"Walk-in")+'</td><td>'+businessDate(x.sold_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td><td>'+(x.status==="issued"&&x.balance>0?'<button class="action-btn" data-biz-collect="'+esc(x.id)+'" type="button">Collect</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="7"><div class="blank-state">No sales recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
 }
 function bindPos(){
- const f=$("#biz-pos-form"),st=$("#biz-pos-status"),sel=$("#biz-pos-item"),price=$("#biz-pos-price");
- sel?.addEventListener("change",()=>{const o=sel.selectedOptions[0];if(o?.dataset.price)price.value=o.dataset.price;});
- f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;
- const body={customerId:v.customerId,discount:v.discount,taxRateBps:Number(v.taxRateBps),paid:v.paid,paymentMethod:v.paymentMethod,paymentReference:v.paymentReference,soldAt:v.soldAt,notes:v.notes,lines:[{itemId:v.itemId,quantity:Number(v.quantity),unitPrice:v.unitPrice}]};
- try{const r=await api("admin/business/sales",{method:"POST",body:JSON.stringify(body)});await loadBusinessLists();navigate("pos");notify("Sale "+r.invoiceNumber+" posted and stock reduced.");}
- catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
- root.querySelectorAll("[data-biz-collect]").forEach(b=>b.addEventListener("click",async()=>{const amount=prompt("Payment amount in rupees:");if(amount===null||!amount.trim())return;const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;b.disabled=true;
- try{await api("admin/business/sales/"+encodeURIComponent(b.dataset.bizCollect)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase()})});await loadBusinessLists();navigate("pos");notify("Payment collected and ledger updated.");}catch(err){notify(err.message);b.disabled=false;}}));
+ const f=$("#biz-pos-form"),st=$("#biz-pos-status"),linesRoot=$("#biz-pos-lines");
+ if(!f)return;
+ const stock=state.inventory.filter(x=>x.stockQuantity>0);
+ const add=$("#biz-pos-add-line");
+ add?.addEventListener("click",()=>{
+  const count=linesRoot.querySelectorAll("[data-pos-line]").length;
+  if(count>=20)return;
+  linesRoot.insertAdjacentHTML("beforeend",posLineMarkup(stock,count));
+  linesRoot.querySelectorAll("[data-pos-remove]").forEach(button=>button.disabled=false);
+  if(count+1>=20)add.disabled=true;
+  updatePosTotals(f);
+ });
+ linesRoot?.addEventListener("click",event=>{
+  const button=event.target.closest("[data-pos-remove]");
+  if(!button)return;
+  const rows=linesRoot.querySelectorAll("[data-pos-line]");
+  if(rows.length<=1)return;
+  button.closest("[data-pos-line]")?.remove();
+  linesRoot.querySelectorAll("[data-pos-line]").forEach((row,index)=>{
+   row.querySelector(".pos-line-head strong").textContent="Item "+(index+1);
+   row.querySelector("[data-pos-remove]").disabled=linesRoot.querySelectorAll("[data-pos-line]").length===1;
+  });
+  if(add)add.disabled=false;
+  updatePosTotals(f);
+ });
+ linesRoot?.addEventListener("change",event=>{
+  const select=event.target.closest('select[name="itemId"]');
+  if(select){
+   const option=select.selectedOptions[0],price=select.closest("[data-pos-line]")?.querySelector('[name="unitPrice"]');
+   if(option?.dataset.price&&price)price.value=option.dataset.price;
+  }
+  updatePosTotals(f);
+ });
+ f.addEventListener("input",()=>updatePosTotals(f));
+ updatePosTotals(f);
+ f.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const rows=[...f.querySelectorAll("[data-pos-line]")];
+  const saleLines=rows.map(row=>({
+   itemId:row.querySelector('[name="itemId"]').value,
+   quantity:Number(row.querySelector('[name="quantity"]').value),
+   unitPrice:row.querySelector('[name="unitPrice"]').value
+  }));
+  if(!saleLines.length||saleLines.some(line=>!line.itemId||!Number.isInteger(line.quantity)||line.quantity<1||!line.unitPrice||Number(line.unitPrice)<=0)){
+   st.textContent="Choose a stock item, valid quantity and selling price for every invoice line.";
+   return;
+  }
+  const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector('button[type="submit"]');
+  const body={customerId:v.customerId,discount:v.discount,taxRateBps:Number(v.taxRateBps),paid:v.paid,paymentMethod:v.paymentMethod,paymentReference:v.paymentReference,soldAt:v.soldAt,notes:v.notes,lines:saleLines};
+  b.disabled=true;st.textContent="Posting invoice and stock movements…";
+  try{const r=await api("admin/business/sales",{method:"POST",body:JSON.stringify(body)});await loadBusinessLists();navigate("pos");notify("Sale "+r.invoiceNumber+" posted and stock reduced.");}
+  catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}
+ });
+ root.querySelectorAll("[data-biz-collect]").forEach(b=>b.addEventListener("click",async()=>{
+  const amount=prompt("Payment amount in rupees:");if(amount===null||!amount.trim())return;
+  const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;
+  b.disabled=true;
+  try{await api("admin/business/sales/"+encodeURIComponent(b.dataset.bizCollect)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase()})});await loadBusinessLists();navigate("pos");notify("Payment collected and ledger updated.");}
+  catch(err){notify(err.message);b.disabled=false;}
+ }));
 }
+
 function renderExpenses(){
  return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Expenses","Record shop operating expenses. Voided entries remain in the register and audit history.")+
  '<section class="panel editor-panel"><div class="panel-head"><h2>Record an expense</h2></div><div class="panel-body"><form id="biz-expense-form" class="form-grid">'+
