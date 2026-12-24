@@ -508,6 +508,76 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true});
   }
 
+  if(path==="admin/business/exchanges"&&method==="GET"){
+    const data=await rows(env.DB.prepare("SELECT e.*,c.customer_code,a.label AS metal_account_label FROM business_exchanges e JOIN business_customers c ON c.id=e.customer_id JOIN business_metal_accounts a ON a.id=e.metal_account_id ORDER BY e.created_at DESC LIMIT 300"));
+    return json({exchanges:data.map(row=>({...row,grossWeightGrams:grams(row.gross_weight_mg),stoneWeightGrams:grams(row.stone_weight_mg),netWeightGrams:grams(row.net_weight_mg),fineWeightGrams:grams(row.fine_weight_mg),ratePerGram:money(row.rate_per_gram_paise),grossValue:money(row.gross_value_paise),deductions:money(row.deductions_paise),finalValue:money(row.final_value_paise)}))});
+  }
+  if(path==="admin/business/exchanges"&&method==="POST"){
+    const input=await readJson(request,8_000),customerId=text(input.customerId,80),accountId=text(input.metalAccountId,80),metal=text(input.metalType,20).toLowerCase(),description=text(input.itemDescription,400);
+    const gross=mg(input.grossWeight,"Gross weight"),stone=mg(input.stoneWeight,"Stone weight"),purity=Number(input.purityPpt);
+    if(!customerId||!accountId||!description)return fail("Select a customer and matching fine-metal account, and describe the old-gold item.",400,"VALIDATION_ERROR");
+    if(stone>gross||gross<=0)return fail("Gross weight must be greater than zero and stone weight cannot exceed it.",400,"VALIDATION_ERROR");
+    if(!Number.isInteger(purity)||purity<1||purity>1000)return fail("Purity must be between 1 and 1000 ppt.",400,"VALIDATION_ERROR");
+    if(!["gold","silver","platinum","palladium"].includes(metal))return fail("Choose a supported metal type.",400,"VALIDATION_ERROR");
+    const approved=input.customerApproved===true||input.customerApproved==="true"||input.customerApproved==="on";
+    if(!approved)return fail("Customer approval is required before recording an exchange.",400,"CUSTOMER_APPROVAL_REQUIRED");
+    const customer=await env.DB.prepare("SELECT id,customer_code,full_name,phone FROM business_customers WHERE id=? AND status='active'").bind(customerId).first();
+    const account=await env.DB.prepare("SELECT id,metal_type,purity_ppt FROM business_metal_accounts WHERE id=? AND status='active'").bind(accountId).first();
+    if(!customer)return fail("Select an active customer.",400,"VALIDATION_ERROR");
+    if(!account||account.metal_type!==metal||Number(account.purity_ppt)!==purity)return fail("Metal stock account must match the exchange metal and purity exactly.",400,"METAL_ACCOUNT_MISMATCH");
+    const net=gross-stone,fine=Math.round(net*purity/1000),rate=paise(input.ratePerGram,"Rate per gram",false);
+    const grossValue=Math.round(fine*rate/1000),deductions=paise(input.deductions,"Deductions");
+    if(deductions>grossValue)return fail("Deductions cannot exceed the calculated exchange value.",400,"VALIDATION_ERROR");
+    const finalValue=grossValue-deductions;
+    if(finalValue<=0)return fail("Final exchange value must be greater than zero.",400,"VALIDATION_ERROR");
+    const id=newId("exg"),exchangeNumber=code("EXG"),now=nowIso();
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND status='active' AND metal_type=? AND purity_ppt=?").bind(net,now,accountId,metal,purity),
+      env.DB.prepare("INSERT INTO business_exchanges(id,exchange_number,customer_id,metal_account_id,customer_name_snapshot,customer_phone_snapshot,item_description,metal_type,gross_weight_mg,stone_weight_mg,net_weight_mg,purity_ppt,fine_weight_mg,rate_per_gram_paise,gross_value_paise,deductions_paise,final_value_paise,customer_approved,status,notes,created_by,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,'recorded',?,?,?,? WHERE changes()>0")
+        .bind(id,exchangeNumber,customerId,accountId,customer.full_name,customer.phone,description,metal,gross,stone,net,purity,fine,rate,grossValue,deductions,finalValue,text(input.notes,800),admin?.id||"",now,now),
+      env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'exchange_in',?,'exchange',?,?,?,? WHERE EXISTS(SELECT 1 FROM business_exchanges WHERE id=?)")
+        .bind(newId("mtm"),accountId,net,id,"Old-gold exchange "+exchangeNumber,admin?.id||"",now,id),
+      env.DB.prepare("INSERT INTO business_customer_ledger(id,customer_id,entry_type,reference_type,reference_id,debit_paise,credit_paise,note,created_at) SELECT ?,?,'old_gold_exchange','exchange',?,0,?,?,? WHERE EXISTS(SELECT 1 FROM business_exchanges WHERE id=?)")
+        .bind(newId("clg"),customerId,id,finalValue,"Old-gold exchange "+exchangeNumber,now,id),
+      audit(env,admin,"exchange.recorded","exchange",id,{exchangeNumber,metalType:metal,purityPpt:purity,netWeightMg:net,fineWeightMg:fine,finalValuePaise:finalValue})
+    ]);
+    if(!results?.[0]?.meta?.changes)return fail("Matching metal stock account changed or is unavailable.",409,"METAL_ACCOUNT_MISMATCH");
+    if(!results?.[1]?.meta?.changes)return fail("Exchange could not be recorded.",409,"EXCHANGE_NOT_RECORDED");
+    return json({ok:true,id,exchangeNumber,netWeightGrams:grams(net),fineWeightGrams:grams(fine),grossValue:money(grossValue),deductions:money(deductions),finalValue:money(finalValue)},201);
+  }
+
+  if(path==="admin/business/accounts"&&method==="GET"){
+    const openings=await rows(env.DB.prepare("SELECT * FROM business_account_openings ORDER BY payment_method"));
+    const methods=["cash","upi","bank_transfer","card","other"];
+    const accounts=await Promise.all(methods.map(async method=>{
+      const opening=openings.find(row=>row.payment_method===method);
+      const start=opening?.effective_from||"0000-01-01",end=nowIso();
+      const [received,supplierPaid,expenses]=await Promise.all([
+        env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_sale_payments WHERE method=? AND substr(received_at,1,10)>=? AND substr(received_at,1,10)<=substr(?,1,10)").bind(method,start,end).first(),
+        env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_supplier_payments WHERE method=? AND substr(paid_at,1,10)>=? AND substr(paid_at,1,10)<=substr(?,1,10)").bind(method,start,end).first(),
+        env.DB.prepare("SELECT COALESCE(SUM(amount_paise),0) AS n FROM business_expenses WHERE payment_method=? AND status='posted' AND substr(occurred_at,1,10)>=? AND substr(occurred_at,1,10)<=substr(?,1,10)").bind(method,start,end).first()
+      ]);
+      const openingPaise=Number(opening?.opening_balance_paise||0),inflow=Number(received?.n||0),outflow=Number(supplierPaid?.n||0)+Number(expenses?.n||0);
+      return {method,accountLabel:opening?.account_label||"",openingConfigured:Boolean(opening),effectiveFrom:opening?.effective_from||"",openingBalance:money(openingPaise),receipts:money(inflow),supplierPayments:money(Number(supplierPaid?.n||0)),expenses:money(Number(expenses?.n||0)),closingBalance:money(openingPaise+inflow-outflow)};
+    }));
+    const [receivables,payables]=await Promise.all([
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_sales WHERE status='issued'").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_purchases WHERE status='received'").first()
+    ]);
+    return json({accounts,outstandingReceivables:money(receivables?.n),outstandingPayables:money(payables?.n)});
+  }
+  if(path==="admin/business/accounts/opening"&&method==="POST"){
+    const input=await readJson(request,4_000),method=text(input.method,20),label=text(input.accountLabel,100),opening=paise(input.openingBalance,"Opening balance"),effective=validateDate(input.effectiveFrom||new Date().toISOString().slice(0,10),"Effective date");
+    if(!PAYMENT_METHODS.has(method))return fail("Choose a valid payment account method.",400,"VALIDATION_ERROR");
+    const id=newId("opn"),now=nowIso();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO business_account_openings(id,payment_method,account_label,opening_balance_paise,effective_from,notes,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(payment_method) DO UPDATE SET account_label=excluded.account_label,opening_balance_paise=excluded.opening_balance_paise,effective_from=excluded.effective_from,notes=excluded.notes,updated_by=excluded.updated_by,updated_at=excluded.updated_at")
+        .bind(id,method,label,opening,effective,text(input.notes,500),admin?.id||"",now,now),
+      audit(env,admin,"account.opening_balance_set","payment_account",method,{openingBalancePaise:opening,effectiveFrom:effective,label})
+    ]);
+    return json({ok:true});
+  }
+
   if(path==="admin/business/reports"&&method==="GET"){
     const today=new Date().toISOString().slice(0,10),defaultFrom=today.slice(0,7)+"-01";
     const from=validateDate(url.searchParams.get("from")||defaultFrom,"Start date");
