@@ -655,28 +655,90 @@ function renderCustomOrders() {
       <label class="field"><span>Design / custom work title</span><input name="designTitle" maxlength="160" required></label>
       <label class="field"><span>Order status</span><select name="status"><option value="enquiry">Enquiry</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
       <div class="workflow-group-heading span-two"><span>02</span><div><strong>Design media</strong><small>Attach an approved public photo or video. Upload media in the Media library first.</small></div></div>
-      <label class="field"><span>Customer photo / design image</span><select name="imageMediaId"><option value="">No image</option>${imageOptions}</select></label>
-      <label class="field"><span>Customer video / making video</span><select name="videoMediaId"><option value="">No video</option>${videoOptions}</select></label>
+      <div class="custom-media-workflow span-two">
+        <div class="custom-media-column">
+          <label class="field"><span>Customer photo / design image</span><select name="imageMediaId" id="custom-order-image"><option value="">No image selected</option>${imageOptions}</select></label>
+          <label class="field"><span>Or upload a new photo here</span><input id="custom-order-image-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif"><small class="field-help">JPG, PNG, WEBP or AVIF · maximum 8 MB.</small></label>
+          <div id="custom-order-image-preview" class="custom-media-preview"><span>Photo preview</span></div>
+          <small id="custom-order-image-status" class="form-inline-status" role="status" aria-live="polite">Choose an existing photo or upload one.</small>
+        </div>
+        <div class="custom-media-column">
+          <label class="field"><span>Customer video / making video</span><select name="videoMediaId" id="custom-order-video"><option value="">No video selected</option>${videoOptions}</select></label>
+          <label class="field"><span>Or upload a new video here</span><input id="custom-order-video-upload" type="file" accept="video/mp4,video/webm"><small class="field-help">MP4 or WEBM · maximum 15 MB.</small></label>
+          <div id="custom-order-video-preview" class="custom-media-preview"><span>Video preview</span></div>
+          <small id="custom-order-video-status" class="form-inline-status" role="status" aria-live="polite">Choose an existing video or upload one.</small>
+        </div>
+      </div>
       <div class="workflow-group-heading span-two"><span>03</span><div><strong>Private notes & publication permission</strong><small>Internal notes stay private. A public story requires explicit customer consent and completed order status.</small></div></div>
       <label class="field span-two"><span>Private design notes</span><textarea name="designNotes" maxlength="1200" rows="2"></textarea></label>
       <label class="field span-two"><span>Customer feedback · approved wording only</span><textarea name="customerFeedback" maxlength="1200" rows="3"></textarea></label>
       <label class="checkline span-two"><input name="publicConsent" type="checkbox"> Customer explicitly agreed to publish their selected story, feedback and attached media</label>
       <label class="checkline span-two"><input name="published" type="checkbox"> Publish this story on the customer website (requires completed status and consent)</label>
       <div class="notice span-two">Upload images and videos first in Media library, then select them here. Do not publish a customer's name, face, voice, feedback or private order information without permission.</div>
-      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save custom order</button><button class="secondary-btn" type="reset" id="reset-custom-order">Reset form</button></div>
+      <div class="form-actions span-two"><button class="primary-btn" type="submit">Save custom order</button><button class="secondary-btn" type="reset" id="reset-custom-order">Reset form</button><span id="custom-order-save-status" class="form-inline-status" role="status" aria-live="polite"></span></div>
     </form></section>
     <section class="panel"><div class="panel-head"><h2>Custom order records</h2><small>${orders.length} records</small></div><div class="panel-body"><div class="item-list">${rows||'<div class="blank-state">No custom orders recorded yet.</div>'}</div></div></section>`;
 }
 function bindCustomOrders() {
-  const form=$("#custom-order-form");
+  const form=$("#custom-order-form"),saveStatus=$("#custom-order-save-status");
+  const imageSelect=$("#custom-order-image"),videoSelect=$("#custom-order-video");
+  const imagePreview=$("#custom-order-image-preview"),videoPreview=$("#custom-order-video-preview");
+  const previewMedia=(select,host)=>{
+    const media=state.media.find(item=>item.id===select?.value);
+    if(!host)return;
+    if(!media){host.innerHTML="<span>"+(select===imageSelect?"Photo preview":"Video preview")+"</span>";return;}
+    const url=media.url||("/api/media/"+encodeURIComponent(media.id));
+    host.innerHTML=media.content_type.startsWith("video/")
+      ?'<video src="'+esc(url)+'" controls playsinline preload="metadata"></video><small>'+esc(media.file_name)+'</small>'
+      :'<img src="'+esc(url)+'" alt="Selected customer media preview"><small>'+esc(media.file_name)+'</small>';
+  };
+  imageSelect?.addEventListener("change",()=>previewMedia(imageSelect,imagePreview));
+  videoSelect?.addEventListener("change",()=>previewMedia(videoSelect,videoPreview));
+  const uploadFor=async({inputId,select,preview,statusId,type,maxBytes,types})=>{
+    const input=$("#"+inputId),status=$("#"+statusId);
+    input?.addEventListener("change",async()=>{
+      const file=input.files?.[0];if(!file)return;
+      if(!types.includes(file.type)){if(status)status.textContent="Unsupported file type. Choose "+types.join(" or ")+ ".";input.value="";return;}
+      if(file.size>maxBytes){if(status)status.textContent="File exceeds "+(maxBytes/1024/1024)+" MB.";input.value="";return;}
+      input.disabled=true;if(status)status.textContent="Uploading to the public media library…";
+      try{
+        const prepared=await prepareMediaUpload([file]);
+        const result=await api("admin/media",{method:"POST",body:prepared});
+        const media=result.media?.[0];
+        if(!media?.id)throw new Error("Upload finished without a media ID.");
+        await refreshMedia();
+        select.value=media.id;
+        previewMedia(select,preview);
+        if(status)status.textContent="Uploaded and selected: "+(media.fileName||file.name);
+        notify(type+" uploaded and selected.");
+      }catch(error){if(status)status.textContent=error.message;notify(error.message);}
+      finally{input.disabled=false;}
+    });
+  };
+  uploadFor({inputId:"custom-order-image-upload",select:imageSelect,preview:imagePreview,statusId:"custom-order-image-status",type:"Customer photo",maxBytes:8*1024*1024,types:["image/jpeg","image/png","image/webp","image/avif"]});
+  uploadFor({inputId:"custom-order-video-upload",select:videoSelect,preview:videoPreview,statusId:"custom-order-video-status",type:"Customer video",maxBytes:15*1024*1024,types:["video/mp4","video/webm"]});
   form.addEventListener("submit",async event=>{
     event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());
     values.publicConsent=form.elements.publicConsent.checked;values.published=form.elements.published.checked;
     const id=values.id;delete values.id;
-    try{if(id)await api("admin/custom-orders/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify(values)});else await api("admin/custom-orders",{method:"POST",body:JSON.stringify(values)});notify("Custom order saved.");navigate("custom-orders");}
-    catch(error){notify(error.message);}
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Saving order…";
+    if(saveStatus)saveStatus.textContent="Saving customer order and publication preferences…";
+    try{
+      if(id)await api("admin/custom-orders/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify(values)});
+      else await api("admin/custom-orders",{method:"POST",body:JSON.stringify(values)});
+      notify("Custom order saved.");navigate("custom-orders");
+    }catch(error){if(saveStatus)saveStatus.textContent=error.message;notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent="Save custom order";}}
   });
-  $("#reset-custom-order")?.addEventListener("click",()=>{form.elements.id.value="";$("#custom-order-form-title").textContent="Add a custom order / customer story";});
+  $("#reset-custom-order")?.addEventListener("click",()=>{
+    form.elements.id.value="";$("#custom-order-form-title").textContent="Add a custom order / customer story";
+    if(saveStatus)saveStatus.textContent="";
+    if($("#custom-order-image-upload"))$("#custom-order-image-upload").value="";
+    if($("#custom-order-video-upload"))$("#custom-order-video-upload").value="";
+    if($("#custom-order-image-status"))$("#custom-order-image-status").textContent="Choose an existing photo or upload one.";
+    if($("#custom-order-video-status"))$("#custom-order-video-status").textContent="Choose an existing video or upload one.";
+    previewMedia(imageSelect,imagePreview);previewMedia(videoSelect,videoPreview);
+  });
   root.querySelectorAll("[data-edit-custom-order]").forEach(button=>button.addEventListener("click",()=>{
     const item=state.customOrders.find(row=>row.id===button.dataset.editCustomOrder);if(!item)return;
     for(const key of ["id","customer_name","customer_phone","customer_display_name","design_title","design_notes","status","customer_feedback","image_media_id","video_media_id"]) {
