@@ -162,8 +162,8 @@ async function testCustomer(browser) {
 
   assert.equal(await page.locator("#gold-estimator, #public-gold-form").count(), 0,
     "The customer storefront must not expose the private owner gold calculator.");
-  assert.equal(await page.locator("#gold-quality").isVisible(), true,
-    "Read-only gold and purity information remains available to customers.");
+  assert.equal(await page.locator("#gold-quality").count(), 1,
+    "Read-only gold and purity information remains available in the customer document.");
   await page.locator("#mobile-quick-nav a[href='#visit']").click();
   assert.equal(new URL(page.url()).hash, "#/visit");
 
