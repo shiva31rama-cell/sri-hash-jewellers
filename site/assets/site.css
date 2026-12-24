@@ -988,3 +988,16 @@ body{background:var(--paper);color:var(--ink);letter-spacing:.002em}
 :root[data-theme="ivory"] .market-rate-empty{background:#fff7e9;border-color:#d7c5a4}
 :root[data-theme="ivory"] .market-rate-empty strong{color:#473522}
 :root[data-theme="ivory"] .market-rate-empty span{color:#75634d}
+
+
+/* Owner-selected brand colours drive the customer-facing accent system */
+.eyebrow:not(.eyebrow-gold){color:var(--brand-accent,#927642)}
+.brand small,.brand-footer small,.product-meta,.service-number,.visit-label{color:var(--brand-accent,#a17f46)}
+.section-heading h2 em,.approach-copy h2 em,.feedback-copy h2 em{color:var(--brand-accent,#a88751)}
+.product-info h3,.service-card h3,.visit-panel h3,.customer-story-copy h3,.gallery-caption h3{color:var(--brand-primary,#1d3529)}
+.market-rate-card>span,.market-rate-card strong{color:var(--brand-primary,#233b32)}
+.text-link:not(.text-link-light),.product-enquire{color:var(--brand-primary,#52664f)}
+.nav-cta{border-color:var(--brand-accent,#b99a62)}
+.nav-cta span{color:var(--brand-accent,#b99a62)}
+:root[data-theme="dark"] .product-info h3,:root[data-theme="dark"] .service-card h3,:root[data-theme="dark"] .visit-panel h3,:root[data-theme="dark"] .customer-story-copy h3,:root[data-theme="dark"] .gallery-caption h3{color:#f1eadf}
+:root[data-theme="dark"] .market-rate-card>span,:root[data-theme="dark"] .market-rate-card strong{color:#fff8e9}
