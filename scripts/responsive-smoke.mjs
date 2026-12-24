@@ -214,8 +214,8 @@ async function testCustomer(browser) {
     if (width <= 740) await page.locator("#mobile-quick-nav a[href='#home']").click();
     else await page.locator("#main-nav a[href='#home']").click();
     await page.evaluate(() => window.scrollTo(0, 0));
-    const quickPanelDisplay = await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display);
-    assert.equal(quickPanelDisplay === "none", width <= 740, "Mobile quick actions should be replaced by the bottom bar at " + width + "px.");
+    const quickLinksDisplay = await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display);
+    assert.equal(quickLinksDisplay, "grid", "Customer quick links should remain available at " + width + "px.");
     const metrics = await assertNoHorizontalOverflow(page, "customer");
     if ([320, 390, 768, 1440].includes(width)) await saveScreenshot(page, "customer-" + width + ".png");
     results.push({ width, documentWidth: metrics.documentWidth });
