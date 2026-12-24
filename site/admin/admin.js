@@ -458,8 +458,8 @@ function formatMediaBytes(value) {
   if(bytes<1024*1024*1024)return (bytes/1024/1024).toFixed(2)+" MB";
   return (bytes/1024/1024/1024).toFixed(2)+" GB";
 }
-async function refreshMediaUsage() {
-  const usage=await api("admin/media/usage");
+async function refreshMediaUsage(usage) {
+  usage=usage||await api("admin/media/usage");
   state.mediaUsage=usage;
   const host=$("#media-usage");
   if(!host)return;
@@ -476,9 +476,9 @@ function renderActiveMediaGrid() {
   if(grid){grid.innerHTML=filtered.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No files match these filters.</div>';bindMediaDelete();bindMediaMetadata();}
 }
 async function refreshMediaGrid() {
-  const [active,trash]=await Promise.all([api("admin/media"),api("admin/media/trash")]);
+  const [active,trash,usage]=await Promise.all([api("admin/media"),api("admin/media/trash"),api("admin/media/usage")]);
   state.media=active.media||[];state.mediaTrash=trash.media||[];
-  await refreshMediaUsage();
+  await refreshMediaUsage(usage);
   renderActiveMediaGrid();
   const trashGrid=$("#media-trash-grid");if(trashGrid){trashGrid.innerHTML=state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>';bindMediaTrash();}
   if($("#media-search")) $("#media-search").oninput=renderActiveMediaGrid;
