@@ -255,6 +255,10 @@ async function testAdmin(browser) {
   await page.locator("#page-content .page-head h1").waitFor();
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
+  await page.locator("#admin-language-select").selectOption("te");
+  assert.equal((await page.locator(".mobile-admin-nav [data-page='pos']").textContent()).trim(),"విక్రయాలు");
+  await page.locator("#admin-language-select").selectOption("en");
+  assert.equal((await page.locator(".mobile-admin-nav [data-page='pos']").textContent()).trim(),"POS & sales");
   await page.locator(".mobile-admin-nav").getByRole("button", { name: "POS & sales" }).click();
   await page.locator("#biz-pos-form").waitFor();
   assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 1);
