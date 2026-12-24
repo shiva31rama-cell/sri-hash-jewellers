@@ -146,7 +146,7 @@ function shell() {
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><button class="theme-toggle" id="admin-theme-toggle" type="button" aria-label="Toggle colour theme">◐ <span>Theme</span></button><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><label class="admin-theme-control"><span class="sr-only">Owner workspace theme</span><select class="theme-select" id="admin-theme-select" aria-label="Choose owner workspace theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
     </div>
@@ -173,10 +173,15 @@ function shell() {
   $("#mobile-logout")?.addEventListener("click",logout);
   $("#logout-button")?.addEventListener("click", logout);
   $("#topbar-logout")?.addEventListener("click", logout);
-  const themeButton=$("#admin-theme-toggle");
-  const applyTheme=theme=>{document.documentElement.dataset.theme=theme;localStorage.setItem("sri-hash-admin-theme",theme);};
-  applyTheme(localStorage.getItem("sri-hash-admin-theme")||"light");
-  themeButton?.addEventListener("click",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+  const themeSelect=$("#admin-theme-select");
+  const applyTheme=theme=>{
+    const selected=["forest","ivory","dark"].includes(theme)?theme:"forest";
+    document.documentElement.dataset.theme=selected;
+    if(themeSelect)themeSelect.value=selected;
+    localStorage.setItem("sri-hash-admin-theme",selected);
+  };
+  applyTheme(localStorage.getItem("sri-hash-admin-theme")||"forest");
+  themeSelect?.addEventListener("change",event=>applyTheme(event.target.value));
 }
 async function loadData() {
   const [dashboard, profile, products, services, locations] = await Promise.all([
@@ -214,27 +219,45 @@ function renderDashboard() {
   const stats=state.dashboard?.stats||{},events=state.dashboard?.eventTotals||[];
   const maxEvent=Math.max(...events.map(item=>Number(item.total)),1);
   const eventRows=events.map(item=>`<div class="bar-row"><span>${nice(item.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(item.total)/maxEvent*100))}%"></div></div><strong>${item.total}</strong></div>`).join("");
+  const shortcuts=[
+    ["products","Add jewellery design","Publish or update a customer-facing catalogue item.","gem"],
+    ["media","Upload photographs","Manage product, gallery and brand media.","image"],
+    ["bills","Create customer bill","Calculate, attach photos and save a branded bill.","file-text"],
+    ["settings","Update business profile","Change logo, contact details and social links.","settings"]
+  ];
   return `
-    ${pageHeader("BUSINESS AT A GLANCE","Good to see you.","Manage the public jewellery showcase, business information and private billing workspace.")}
-    <div class="stat-grid">
+    ${pageHeader("OWNER OVERVIEW","Your business workspace","A clear starting point for the storefront, customer content and billing.",'<a class="dashboard-storefront-link" href="/" target="_blank" rel="noopener">View customer website ↗</a>')}
+    <section class="dashboard-intro">
+      <div><span class="dashboard-kicker">SRI HASH JEWELLERS · OWNER CONSOLE</span><h2>Manage the details.<br><em>Keep the experience polished.</em></h2><p>Use the workflow below to keep the customer website current and handle day-to-day shop billing.</p></div>
+      <div class="dashboard-intro-mark" aria-hidden="true"><span>SH</span><small>OWNER</small></div>
+    </section>
+    <div class="stat-grid dashboard-stat-grid">
       <article class="stat-card"><div class="stat-label">Website views · 30 days</div><div class="stat-value">${Number(stats.pageViews30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Opt-in page views</div></article>
-      <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Session IDs, not people</div></article>
-      <article class="stat-card"><div class="stat-label">Published designs</div><div class="stat-value">${Number(stats.publishedProducts||0).toLocaleString("en-IN")}</div><div class="stat-foot">Customer-facing catalogue</div></article>
+      <article class="stat-card"><div class="stat-label">Browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Session IDs, not verified people</div></article>
+      <article class="stat-card"><div class="stat-label">Published designs</div><div class="stat-value">${Number(stats.publishedProducts||0).toLocaleString("en-IN")}</div><div class="stat-foot">Visible on the customer website</div></article>
       <article class="stat-card"><div class="stat-label">Saved bills</div><div class="stat-value">${Number(stats.totalBills||0).toLocaleString("en-IN")}</div><div class="stat-foot">Private estimates and customer bills</div></article>
-      <article class="stat-card"><div class="stat-label">Customers with completed custom work</div><div class="stat-value">${Number(stats.completedCustomCustomers||0).toLocaleString("en-IN")}</div><div class="stat-foot">Distinct customer phone records</div></article>
-      <article class="stat-card"><div class="stat-label">Completed custom orders</div><div class="stat-value">${Number(stats.completedCustomOrders||0).toLocaleString("en-IN")}</div><div class="stat-foot">Recorded in the owner workspace</div></article>
+      <article class="stat-card"><div class="stat-label">Completed custom orders</div><div class="stat-value">${Number(stats.completedCustomOrders||0).toLocaleString("en-IN")}</div><div class="stat-foot">Based on owner records</div></article>
       <article class="stat-card"><div class="stat-label">Featured customer stories</div><div class="stat-value">${Number(stats.featuredCustomerStories||0).toLocaleString("en-IN")}</div><div class="stat-foot">Published with customer permission</div></article>
     </div>
+    <section class="panel dashboard-flow-panel">
+      <div class="panel-head"><div><span class="dashboard-kicker">RECOMMENDED OWNER WORKFLOW</span><h2>Keep the customer journey up to date</h2></div><small>Four practical steps</small></div>
+      <div class="dashboard-flow">
+        <article><span>01</span><div><strong>Prepare your media</strong><p>Upload clear jewellery photographs and brand assets.</p><button type="button" data-open-page="media">Open media library ↗</button></div></article>
+        <article><span>02</span><div><strong>Publish the collection</strong><p>Add designs, categories and gallery entries for customers to browse.</p><button type="button" data-open-page="products">Manage catalogue ↗</button></div></article>
+        <article><span>03</span><div><strong>Keep business details accurate</strong><p>Review the logo, contact links, location and published information.</p><button type="button" data-open-page="settings">Edit business profile ↗</button></div></article>
+        <article><span>04</span><div><strong>Create a clear customer bill</strong><p>Enter verified weight, purity, rate, charges, custom notes and payment.</p><button type="button" data-open-page="bills">Create a bill ↗</button></div></article>
+      </div>
+    </section>
+    <div class="dashboard-shortcuts">
+      ${shortcuts.map((item,index)=>`<button type="button" class="dashboard-shortcut" data-open-page="${item[0]}"><span class="shortcut-icon">${iconSvg(item[3])}</span><span><strong>${item[1]}</strong><small>${item[2]}</small></span><b>↗</b></button>`).join("")}
+    </div>
     <div class="dashboard-grid">
-      <section class="panel"><div class="panel-head"><h2>Owner workspace</h2><small>Quick access</small></div><div class="panel-body"><div class="item-list">
-        <div class="list-item"><div><div class="item-title">Jewellery catalogue</div><div class="item-meta">Add, edit, publish or hide designs.</div></div><button class="action-btn" data-open-page="products">Manage</button></div>
-        <div class="list-item"><div><div class="item-title">Media library</div><div class="item-meta">Manage photographs and business assets.</div></div><button class="action-btn" data-open-page="media">Open</button></div>
-        <div class="list-item"><div><div class="item-title">Live metal rates</div><div class="item-meta">Refresh spot references and set business rates.</div></div><button class="action-btn" data-open-page="market-rates">Manage</button></div>
-        <div class="list-item"><div><div class="item-title">Custom orders & customer stories</div><div class="item-meta">Track customer design work and publish approved photos/videos.</div></div><button class="action-btn" data-open-page="custom-orders">Manage</button></div>
-        <div class="list-item"><div><div class="item-title">Gold calculator</div><div class="item-meta">Estimate metal value without creating a bill.</div></div><button class="action-btn" data-open-page="gold">Calculate</button></div>
-        <div class="list-item"><div><div class="item-title">Customer bill creation</div><div class="item-meta">Record customer, item, photos and payments.</div></div><button class="action-btn" data-open-page="bills">Create bill</button></div>
+      <section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">CUSTOMER INTERACTIONS</span><h2>Website activity</h2></div><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows||'<p class="subtle">Opt-in activity will appear as customers browse the website.</p>'}</div><p class="subtle dashboard-footnote">Analytics are collected only after visitor consent. Session totals are not verified unique people.</p></div></section>
+      <section class="panel dashboard-help-panel"><div class="panel-head"><div><span class="dashboard-kicker">QUICK REFERENCE</span><h2>Where to manage things</h2></div></div><div class="panel-body"><div class="dashboard-link-list">
+        <button type="button" data-open-page="market-rates"><span>Market references</span><small>Refresh spot data and set shop-applied rates</small><b>↗</b></button>
+        <button type="button" data-open-page="custom-orders"><span>Custom orders & stories</span><small>Track private work and approved customer stories</small><b>↗</b></button>
+        <button type="button" data-open-page="analytics"><span>Reports</span><small>Review first-party website activity</small><b>↗</b></button>
       </div></div></section>
-      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows||'<p class="subtle">Activity will appear as customers browse the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are opt-in. Session totals are not verified people.</p></div></section>
     </div>`;
 }
 function renderProducts() {
