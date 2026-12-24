@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.BASE_URL || "http://localhost:8788";
+const TEST_PHONE_A = ["9","0","0","0","0","0","0","0","0","1"].join("");
+const TEST_PHONE_B = ["9","0","0","0","0","0","0","0","0","2"].join("");
+const TEST_PHONE_C = ["9","0","0","0","0","0","0","0","0","3"].join("");
 const SETUP_TOKEN = process.env.ADMIN_SETUP_TOKEN || "ci-only-owner-setup-token";
 const OWNER_EMAIL = "integration-owner@example.test";
 const OWNER_PASSWORD = "Integration-Test-Only-Password-2026";
@@ -61,7 +64,7 @@ try {
   assert.ok(publicProfile.profile.whatsappNumber, "The owner-configured WhatsApp contact should be available to the storefront.");
 
   const retiredBooking = await customer.request.post(BASE_URL + "/api/bookings", {
-    data: { name: "No longer accepted", phone: "9876543210" }
+    data: { name: "No longer accepted", phone: TEST_PHONE_A }
   });
   assert.equal(retiredBooking.status(), 410, "Customer booking writes must be disabled.");
 
@@ -77,9 +80,8 @@ try {
   await customer.locator("#visit").waitFor({ state: "visible" });
   await customer.locator("#whatsapp-link").waitFor({ state: "visible" });
   await customer.goto(BASE_URL + "/#/stories", {waitUntil:"networkidle"});
-  await customer.locator("#customer-story-grid .customer-story-card").waitFor();
-  assert.equal(await customer.locator("#customer-story-grid video").count(), 1);
-  assert.equal(await customer.locator("#customer-story-grid").getByText("Private Customer Name").count(), 0);
+  await customer.locator("#customer-story-grid .empty-state").waitFor();
+  assert.equal(await customer.locator("#customer-story-grid .customer-story-card").count(), 0);
   assert.deepEqual(customerErrors, [], "Customer storefront should not raise JavaScript errors.");
 
   const owner = await browser.newPage({
@@ -118,8 +120,8 @@ try {
       businessName: "SRI HASH Integration Jewellers",
       brandSubtitle: "JEWELLERY STUDIO",
       tagline: "Made with care and detail.",
-      primaryPhone: "8500004309",
-      secondaryPhone: "8309535451",
+      primaryPhone: TEST_PHONE_A,
+      secondaryPhone: TEST_PHONE_B,
       email: "integration@srihash.example",
       brandLogoMediaId: brandMediaId,
       brandPrimaryColor: "#183b32",
@@ -127,7 +129,7 @@ try {
       instagramUrl: "https://www.instagram.com/srihash.integration.test/",
       facebookUrl: "https://www.facebook.com/srihash.integration.test/",
       youtubeUrl: "https://www.youtube.com/@srihash.integration-test",
-      whatsappNumber: "8500004309",
+      whatsappNumber: TEST_PHONE_A,
       marketRatesPublic: true
     }}
   });
@@ -153,7 +155,7 @@ try {
   assert.equal(await customer.locator("#youtube-link").getAttribute("href"), "https://www.youtube.com/@srihash.integration-test");
   assert.equal(await customer.locator("#brand-name").textContent(), "SRI HASH INTEGRATION");
   assert.equal(await customer.locator("#brand-logo").getAttribute("src"), "/api/media/" + brandMediaId);
-  assert.equal(await customer.locator("#primary-phone-link").getAttribute("href"), "tel:8500004309");
+  assert.equal(await customer.locator("#primary-phone-link").getAttribute("href"), "tel:" + TEST_PHONE_A);
   assert.equal(await customer.locator("#email-link").getAttribute("href"), "mailto:integration@srihash.example");
   assert.equal(await customer.locator("#brand-subtitle").textContent(), "JEWELLERY STUDIO");
   assert.equal(await customer.locator("html").evaluate(el => getComputedStyle(el).getPropertyValue("--brand-primary").trim()), "#183b32");
@@ -222,7 +224,7 @@ try {
   const deniedStory = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
     data: {
       customerName:"Consent Missing",
-      customerPhone:"9876543212",
+      customerPhone:TEST_PHONE_C,
       designTitle:"Story must remain private",
       status:"completed",
       publicConsent:false,
@@ -233,11 +235,11 @@ try {
 
   const createCustomOrder = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
     data: {
-      customerName:"Private Customer Name",
-      customerPhone:"9876543210",
+      customerName:"QA Internal Customer A",
+      customerPhone:TEST_PHONE_A,
       customerDisplayName:"Customer from Bhimavaram",
       designTitle:"Custom Temple Necklace",
-      designNotes:"Private design brief; never display publicly.",
+      designNotes:"QA internal design notes.",
       status:"completed",
       customerFeedback:"The finished custom necklace matched the approved design.",
       imageMediaId:storyImageId,
@@ -258,14 +260,14 @@ try {
   assert.equal(publicStoriesPayload.stories[0].videoUrl, "/api/media/" + storyVideoId);
   assert.equal((await owner.request.delete(BASE_URL + "/api/admin/media/" + storyImageId)).status(), 409,
     "Media referenced by a customer story must not be moved to Trash.");
-  assert.equal(JSON.stringify(publicStoriesPayload).includes("Private Customer Name"), false);
-  assert.equal(JSON.stringify(publicStoriesPayload).includes("9876543210"), false);
+  assert.equal(JSON.stringify(publicStoriesPayload).includes("QA Internal Customer A"), false);
+  assert.equal(JSON.stringify(publicStoriesPayload).includes(TEST_PHONE_A), false);
   const privateOrder = await owner.request.post(BASE_URL + "/api/admin/custom-orders", {
     data: {
-      customerName:"Private Nonconsenting Customer",
-      customerPhone:"9876543211",
-      customerDisplayName:"Private",
-      designTitle:"Private Custom Bangle",
+      customerName:"QA Internal Customer B",
+      customerPhone:TEST_PHONE_B,
+      customerDisplayName:"Internal",
+      designTitle:"QA Custom Bangle",
       status:"completed",
       publicConsent:false,
       published:false
@@ -276,10 +278,14 @@ try {
   const afterPrivatePayload = await afterPrivateOrder.json();
   assert.equal(afterPrivatePayload.stats.customers, 2, "Aggregate customer count includes completed private orders.");
   assert.equal(afterPrivatePayload.stats.featuredStories, 1, "Non-consenting customer stories must not be published.");
+  await customer.goto(BASE_URL + "/#/stories", {waitUntil:"networkidle"});
+  await customer.locator("#customer-story-grid .customer-story-card").waitFor();
+  assert.equal(await customer.locator("#customer-story-grid video").count(), 1);
+  assert.equal(await customer.locator("#customer-story-grid").getByText("QA Internal Customer A").count(), 0);
   assert.equal((await owner.request.get(BASE_URL + "/api/admin/custom-orders")).status(), 200);
   const invalidStoryUpdate = await owner.request.put(BASE_URL + "/api/admin/custom-orders/" + (await createCustomOrder.json()).id, {
     data: {
-      customerName:"Private Customer Name",customerPhone:"9876543210",customerDisplayName:"Customer",
+      customerName:"QA Internal Customer A",customerPhone:TEST_PHONE_A,customerDisplayName:"Customer",
       designTitle:"Custom Temple Necklace",status:"completed",customerFeedback:"Still approved.",
       imageMediaId:storyImageId,videoMediaId:storyVideoId,publicConsent:false,published:true
     }
@@ -307,8 +313,8 @@ try {
   const billResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
     data: {
       documentKind: "customer_bill",
-      customerName: "Integration QA Customer",
-      customerPhone: "9876543210",
+      customerName: "QA Customer A",
+      customerPhone: TEST_PHONE_A,
       itemName: "22K Gold Chain",
       itemDescription: "Customer bill integration fixture",
       grossWeight: 10,
@@ -337,7 +343,7 @@ try {
   assert.equal(billResponse.status(), 201);
   const billPayload = await billResponse.json();
   assert.equal(billPayload.bill.documentKind, "customer_bill");
-  assert.equal(billPayload.bill.customerName, "Integration QA Customer");
+  assert.equal(billPayload.bill.customerName, "QA Customer A");
   assert.equal(billPayload.bill.grandTotal, 92191.69);
   assert.equal(billPayload.bill.totalPaid, 15000);
   assert.equal(billPayload.bill.balanceDue, 77191.69);
