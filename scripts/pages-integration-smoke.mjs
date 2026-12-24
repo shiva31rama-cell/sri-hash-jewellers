@@ -289,6 +289,24 @@ try {
   assert.equal(businessReport.expenses.total, 250.5);
   assert.equal(businessReport.exchanges.total, 5356);
 
+  // Verify every new owner page actually loads its data-backed form.
+  const businessPages = [
+    ["customers","#biz-customer-form"],["suppliers","#biz-supplier-form"],
+    ["inventory","#biz-inventory-form"],["metal-stock","#biz-metal-form"],
+    ["purchases","#biz-purchase-form"],["pos","#biz-pos-form"],
+    ["expenses","#biz-expense-form"],["karigars","#biz-karigar-form"],
+    ["jobs","#biz-job-form"],["repairs","#biz-repair-form"],
+    ["exchanges","#biz-exchange-form"],["accounts","#biz-account-opening-form"],
+    ["business-reports","#biz-report-filter"]
+  ];
+  for (const [pageId, formSelector] of businessPages) {
+    await owner.locator(".side-nav [data-page='" + pageId + "']").click();
+    await owner.locator(formSelector).waitFor({ timeout: 15000 });
+  }
+  await owner.locator(".side-nav [data-page='dashboard']").click();
+  await owner.locator(".business-overview-panel").waitFor();
+  await owner.locator(".business-overview-grid").waitFor();
+
   // Brand identity, contact details and social links are controlled by the owner profile.
   const brandUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
     multipart: {
