@@ -1052,8 +1052,8 @@ function renderPurchases(){
  '<label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label>'+
  '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="notice span-two">A repeated SKU can receive more pieces only when metal type, net weight and purity match its existing specification. Use a different SKU for a different specification.</div>'+
  '<div class="form-actions span-two"><button class="primary-btn" type="submit">Receive purchase & update stock</button><span id="biz-purchase-status" class="form-inline-status"></span></div></form></div></section>'+
- '<section class="panel"><div class="panel-head"><h2>Purchase register</h2><small>'+state.purchases.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Purchase</th><th>Supplier</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead><tbody>'+
- (state.purchases.length?state.purchases.map(x=>'<tr><td>'+esc(x.purchase_number)+'</td><td>'+esc(x.supplierName||"—")+'</td><td>'+businessDate(x.purchased_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td></tr>').join(""):'<tr><td colspan="6"><div class="blank-state">No purchases recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+ '<section class="panel"><div class="panel-head"><h2>Purchase register</h2><small>'+state.purchases.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Purchase</th><th>Supplier</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Action</th></tr></thead><tbody>'+
+  (state.purchases.length?state.purchases.map(x=>'<tr><td>'+esc(x.purchase_number)+'</td><td>'+esc(x.supplierName||"—")+'</td><td>'+businessDate(x.purchased_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td><td>'+(x.status==="received"&&x.balance>0?'<button type="button" class="action-btn" data-biz-purchase-payment="'+esc(x.id)+'">Record payment</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="7"><div class="blank-state">No purchases recorded yet.</div></td></tr>')+'</tbody></table></div></section>'
 }
 function bindPurchases(){
  const f=$("#biz-purchase-form"),st=$("#biz-purchase-status");
@@ -1061,6 +1061,13 @@ function bindPurchases(){
  const line={sku:v.sku,name:v.name,category:v.category,metalType:v.metalType,grossWeight:v.grossWeight,stoneWeight:v.stoneWeight,purityPpt:v.purityPpt,quantity:Number(v.quantity),unitCost:v.unitCost};
  try{const r=await api("admin/business/purchases",{method:"POST",body:JSON.stringify({...v,lines:[line]})});await loadBusinessLists();navigate("purchases");notify("Purchase "+r.purchaseNumber+" received and stock updated.");}
  catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-purchase-payment]").forEach(b=>b.addEventListener("click",async()=>{
+   const amount=prompt("Supplier payment amount in rupees:");if(amount===null||!amount.trim())return;
+   const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;
+   const reference=prompt("Payment reference (optional):","")||"";b.disabled=true;
+   try{await api("admin/business/purchases/"+encodeURIComponent(b.dataset.bizPurchasePayment)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase(),reference})});await loadBusinessLists();navigate("purchases");notify("Supplier payment recorded.");}
+   catch(err){notify(err.message);b.disabled=false;}
+ }));
 }
 function renderPos(){
  const stock=state.inventory.filter(x=>x.stockQuantity>0);
