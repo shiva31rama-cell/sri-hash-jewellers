@@ -517,6 +517,8 @@ function bindGalleryForm() {
       notify("Gallery item removed.");
     } catch (error) {
       notify(error.message);
+    } finally {
+      if(button.isConnected){button.disabled=false;button.textContent="Delete";}
     }
   }));
 }
