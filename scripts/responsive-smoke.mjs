@@ -261,8 +261,7 @@ async function testAdmin(browser) {
   assert.equal(await page.locator("#gold-bill-form input[name='customerName']").isVisible(), false);
   assert.equal(await page.locator("#gold-save-button").isVisible(), false);
 
-  await page.locator("#mobile-more-toggle").click();
-  await page.locator("#mobile-more-panel").getByRole("button", { name: "Bill creation" }).click();
+  await page.locator(".mobile-admin-nav").getByRole("button", { name: "Bill creation" }).click();
   await page.locator("#page-content .page-head h1").waitFor();
   await page.locator("#gold-bill-form").waitFor();
   assert.equal(new URL(page.url()).hash, "#/bills");

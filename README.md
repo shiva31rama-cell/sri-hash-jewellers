@@ -98,7 +98,7 @@ The integration uses [Metals.Dev](https://metals.dev/) spot data for:
 - Platinum (XPT)
 - Palladium (XPD)
 
-The Worker requests `/v1/latest?currency=INR&unit=g` server-side. The provider documentation supports INR currency and gram units and documents a maximum 60-second data delay on its Free plan. The published Free plan currently lists 100 requests/month. See [API documentation](https://metals.dev/docs), [pricing](https://metals.dev/pricing), [symbols](https://metals.dev/symbols) and [terms](https://metals.dev/policy/terms).
+The Worker requests `/v1/latest?currency=INR&unit=g` server-side. The provider documents INR and gram units, a maximum 60-second data delay, and no charge for the first 100 requests per month; the monthly quota depends on the selected account plan. See [API documentation](https://metals.dev/docs), [pricing](https://metals.dev/pricing), [symbols](https://metals.dev/symbols) and [terms](https://metals.dev/policy/terms).
 
 ### How refresh works
 
@@ -109,7 +109,7 @@ The Worker requests `/v1/latest?currency=INR&unit=g` server-side. The provider d
 5. The customer website reads the cached D1 values; customers do not call the provider and cannot see the API key.
 6. The owner separately sets the shop's business rate and public visibility for each metal.
 
-**The free provider plan is not a continuously streaming subscription.** Refresh is manual/on-demand in this implementation to conserve the 100-request monthly allowance. It is not a guaranteed exchange/MCX/IBJA/retail jeweller quote. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+**The free provider plan is not a continuously streaming subscription.** Refresh is manual/on-demand in this implementation to conserve the request allowance for the selected plan. It is not a guaranteed exchange/MCX/IBJA/retail jeweller quote. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 ### Spot reference vs shop rate
 

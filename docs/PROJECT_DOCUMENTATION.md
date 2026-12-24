@@ -155,7 +155,7 @@ Flow:
 6. Public endpoint returns cached data for owner-enabled metals.
 7. Owner sets a separate business rate and chooses public visibility.
 
-The provider's currently documented Free plan has 100 requests/month and up to 60-second data delay. Refresh is manual/on-demand in this implementation. Do not claim second-by-second streaming or exchange/MCX/IBJA authority pricing. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+The provider advertises no charge for the first 100 requests/month and a maximum 60-second data delay; actual monthly quota depends on the selected plan. Refresh is manual/on-demand in this implementation. Do not claim second-by-second streaming or exchange/MCX/IBJA authority pricing. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
 
 The API stores market spot and owner business rate separately. Gold Desk can fill the rate input from either value. The owner must choose the correct rate basis. A saved bill retains the applied rate snapshot and is not changed by future market updates.
 
@@ -256,7 +256,7 @@ Expected data fields include:
 
 - A provider spot quote is not the local shop's final retail rate.
 - It may differ from MCX, IBJA, a jeweller's rate card, buyback rates and retail prices.
-- The free plan is limited to 100 requests/month at the currently published pricing.
+- The provider advertises the first 100 requests/month at no charge; the account quota depends on the selected plan.
 - This app refreshes on demand to conserve the quota.
 - Provider outage, quota exhaustion or missing API key must never cause invented rates to be shown.
 - Previously cached data remains stored if a refresh fails; the UI should show its last fetched timestamp.
