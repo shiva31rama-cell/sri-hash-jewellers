@@ -298,7 +298,8 @@ Migrations are additive. Do not reset or recreate the existing production D1 dat
 ## 10. Security, privacy and reliability
 
 - Admin routes require a signed owner session and active admin record.
-- Passwords are hashed server-side; session cookie is HttpOnly, Secure and SameSite=Strict.
+- Passwords are hashed server-side with PBKDF2-HMAC-SHA256 at the Cloudflare Workers production ceiling (100,000 iterations) and a separate secret HMAC pepper. This is a platform-constrained compromise, not equivalent to OWASP's 600,000-iteration PBKDF2 recommendation; retain a high-entropy owner password and login rate limiting, and plan migration to an Argon2id-capable or managed identity service.
+- The PASSWORD_PEPPER is separate from SESSION_SECRET, must be generated randomly, and must remain stable. Rotating it requires owner password resets.
 - Secrets are Cloudflare Worker secrets, never source-controlled.
 - Provider keys are never sent to the browser.
 - Public APIs return published/consented data only.
@@ -353,6 +354,7 @@ Before deploying:
 5. Configure Worker secrets:
    ```bash
    npx wrangler secret put SESSION_SECRET
+   npx wrangler secret put PASSWORD_PEPPER
    npx wrangler secret put ADMIN_SETUP_TOKEN
    npx wrangler secret put GOLDAPI_DEV_API_KEY
    ```
