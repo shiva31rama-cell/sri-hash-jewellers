@@ -52,7 +52,9 @@ function isoToday() {
 }
 function parseProfile(raw) {
   try {
-    return { ...PROFILE_DEFAULTS, ...JSON.parse(raw || "{}") };
+    const stored = JSON.parse(raw || "{}");
+    if (stored && typeof stored === "object") delete stored.googleReviewUrl;
+    return { ...PROFILE_DEFAULTS, ...stored };
   } catch {
     return { ...PROFILE_DEFAULTS };
   }
@@ -63,6 +65,7 @@ async function getProfile(db) {
 }
 async function publicProfile(db, profile) {
   const result = { ...profile };
+  delete result.googleReviewUrl;
   if (!result.gstinPublic) {
     result.registeredBusinessName = "";
     result.tradeName = "";
