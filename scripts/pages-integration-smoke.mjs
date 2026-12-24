@@ -110,7 +110,7 @@ try {
     };
   });
   const ownerErrors = [];
-  owner.on("pageerror", error => ownerErrors.push(error.message));
+  owner.on("pageerror", error => ownerErrors.push({url:owner.url(),message:error.message,stack:error.stack}));
   await owner.goto(BASE_URL + "/admin/", { waitUntil: "networkidle" });
   await owner.locator("#auth-form").waitFor();
   await owner.locator("#auth-switch").click();
