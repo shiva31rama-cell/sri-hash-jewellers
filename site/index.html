@@ -10,7 +10,9 @@
   <meta property="og:image" content="" id="dynamic-og-image">
   <link rel="icon" id="dynamic-favicon" href="/favicon.svg">
   <title>SRI HASH Jewellers | Jewellery, chosen with care</title>
-  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/site.css">
   <script src="/assets/site.js" defer></script>
 </head>
@@ -36,7 +38,7 @@
         <a href="#customer-stories">Our customers</a>
         <a href="#services">Services</a>
         <a href="#brand-promotion">Our story</a>
-        <button class="public-theme-toggle" id="public-theme-toggle" type="button" aria-label="Toggle colour theme">◐ Theme</button>
+        <label class="theme-control"><span class="sr-only">Website theme</span><select class="theme-select" id="public-theme-select" aria-label="Choose website theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label>
         <a class="nav-cta" href="#visit">Contact us <span aria-hidden="true">↗</span></a>
         <a class="nav-owner-link" href="/admin/">Owner sign in</a>
       </nav>
@@ -58,12 +60,20 @@
           </div>
           <div class="hero-footnote"><span class="mini-seal">✳</span><span>Explore our collection.<br>Connect through our official channels.</span></div>
         </div>
-        <div class="hero-quick-panel" aria-label="Quick ways to use the website">
-          <div class="quick-panel-heading"><span>START WITH WHAT YOU NEED</span><strong>How would you like to begin?</strong></div>
-          <a class="quick-action" href="#collection"><span class="quick-action-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg></span><span><b>Explore designs</b><small>Browse the reference collection</small></span><svg class="quick-arrow" aria-hidden="true"><use href="/assets/icons.svg#icon-arrow-right"></use></svg></a>
-          <a href="#gallery">View gallery</a>
-          <a class="quick-action" href="#visit"><span class="quick-action-icon"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-message"></use></svg></span><span><b>Connect with us</b><small>Message the team directly</small></span><svg class="quick-arrow" aria-hidden="true"><use href="/assets/icons.svg#icon-arrow-right"></use></svg></a>
-          <p class="quick-panel-note">Browse freely. No customer account is required.</p>
+        <div class="hero-showcase" aria-label="A selected SRI HASH jewellery design">
+          <div class="hero-showcase-visual" id="hero-showcase-visual">
+            <div class="hero-showcase-placeholder"><span>SH</span><small>JEWELLERY STUDIO</small></div>
+            <span class="hero-photo-label">THE SRI HASH EDIT</span>
+          </div>
+          <div class="hero-showcase-footer">
+            <div><span class="showcase-kicker">A CLOSER LOOK</span><strong id="hero-showcase-title">Considered details. Timeless design.</strong><small id="hero-showcase-caption">Explore the collection curated by SRI HASH Jewellers.</small></div>
+            <a href="#collection" aria-label="Explore jewellery designs">Explore <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="hero-quick-links" aria-label="Quick customer actions">
+            <a href="#collection"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg><span>Designs</span></a>
+            <a href="#gallery"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-image"></use></svg><span>Gallery</span></a>
+            <a href="#visit"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-message"></use></svg><span>Contact</span></a>
+          </div>
         </div>
       </div>
       <div class="hero-bottom shell"><span>DESIGN DISCOVERY</span><span>DIRECT CUSTOMER SUPPORT</span><span>DIRECT CUSTOMER CARE</span></div>
@@ -87,7 +97,7 @@
         </div>
         <div class="promotion-grid" aria-label="Explore SRI HASH Jewellers">
           <a class="promotion-card" href="#collection"><span class="promotion-index">01 / DISCOVER</span><strong>Explore designs</strong><small>Browse the reference collection and save pieces to discuss later.</small><span class="promotion-arrow" aria-hidden="true">↗</span></a>
-          <a href="#gallery">View gallery</a>
+          <a class="promotion-card" href="#gallery"><span class="promotion-index">02 / EXPLORE</span><strong>View the gallery</strong><small>See selected photographs and jewellery details from the studio.</small><span class="promotion-arrow" aria-hidden="true">↗</span></a>
           <a class="promotion-card" href="#visit"><span class="promotion-index">03 / CONNECT</span><strong>Follow and message us</strong><small>Reach the business through WhatsApp and official social channels.</small><span class="promotion-arrow" aria-hidden="true">↗</span></a>
           <a class="promotion-card promotion-card-dark" href="/admin/"><span class="promotion-index">OWNER WORKSPACE</span><strong>Manage the business</strong><small>Private access to catalogue, gallery, business content, gold calculation and bill creation.</small><span class="promotion-arrow" aria-hidden="true">↗</span></a>
         </div>
@@ -230,10 +240,9 @@
   <nav class="mobile-quick-nav" id="mobile-quick-nav" aria-label="Quick navigation">
     <a href="#home"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-home"></use></svg><span>Home</span></a>
     <a href="#collection"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-gem"></use></svg><span>Designs</span></a>
-    <a href="#gallery">View gallery</a>
-    <a href="#customer-stories"><span>Customers</span></a>
+    <a href="#gallery"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-image"></use></svg><span>Gallery</span></a>
+    <a href="#customer-stories"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-users"></use></svg><span>Stories</span></a>
     <a href="#visit"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-message"></use></svg><span>Contact</span></a>
-    <a href="#brand-promotion"><svg class="ui-icon" aria-hidden="true"><use href="/assets/icons.svg#icon-sparkles"></use></svg><span>Our story</span></a>
   </nav>
 
   <section class="privacy-strip" aria-label="Privacy notice">
