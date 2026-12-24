@@ -22,7 +22,7 @@ function mg(value, label) {
   if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw)) invalid(label + " must be a non-negative weight with up to three decimal places.");
   const [whole, fraction = ""] = raw.split(".");
   const result = Number(whole) * 1000 + Number((fraction + "000").slice(0,3));
-  if (!Number.isSafeInteger(result)) throw new Error(label + " is outside the allowed range.");
+  if (!Number.isSafeInteger(result)) invalid(label + " is outside the allowed range.");
   return result;
 }
 function qty(value, label = "Quantity", max = 10000) {
