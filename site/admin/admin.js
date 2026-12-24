@@ -984,6 +984,7 @@ async function refreshAnalytics() {
   $("#event-bars").innerHTML=data.events?.length?data.events.map(row=>`<div class="bar-row"><span>${nice(row.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(row.total)/Math.max(...data.events.map(e=>Number(e.total)),1)*100))}%"></div></div><strong>${row.total}</strong></div>`).join(""):'<p class="subtle">No customer actions recorded yet.</p>';
 }
 
+function indiaBusinessDateInput(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());}
 function businessMoney(value){return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0);}
 function businessDate(value){return value?new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"—";}
 function businessStatus(value){return '<span class="business-status">'+esc(nice(value))+'</span>';}
@@ -1071,7 +1072,7 @@ function renderPurchases(){
  return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Purchase receiving","Receive stock from suppliers. The purchase, inventory and stock movement are recorded together.")+
  '<section class="panel editor-panel"><div class="panel-head"><h2>Receive a purchase</h2></div><div class="panel-body"><form id="biz-purchase-form" class="form-grid">'+
  '<label class="field"><span>Supplier</span><select name="supplierId"><option value="">Other / walk-in supplier</option>'+state.suppliers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+
- '<label class="field"><span>Supplier invoice reference</span><input name="supplierInvoiceNumber" maxlength="100"></label><label class="field"><span>Purchase date</span><input name="purchasedAt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'+
+ '<label class="field"><span>Supplier invoice reference</span><input name="supplierInvoiceNumber" maxlength="100"></label><label class="field"><span>Purchase date</span><input name="purchasedAt" type="date" value="'+indiaBusinessDateInput()+'"></label>'+
  '<label class="field"><span>SKU *</span><input name="sku" required maxlength="64"></label><label class="field"><span>Item name *</span><input name="name" required maxlength="140"></label>'+
  '<label class="field"><span>Category *</span><input name="category" required maxlength="80"></label><label class="field"><span>Metal type</span><select name="metalType"><option value="gold">Gold</option><option value="silver">Silver</option><option value="diamond">Diamond</option><option value="platinum">Platinum</option><option value="other">Other</option></select></label>'+
  '<label class="field"><span>Gross weight (g)</span><input name="grossWeight" type="number" step="0.001" min="0" value="0"></label><label class="field"><span>Stone weight (g)</span><input name="stoneWeight" type="number" step="0.001" min="0" value="0"></label>'+
@@ -1107,7 +1108,7 @@ function renderPos(){
  '<label class="field"><span>Quantity</span><input name="quantity" type="number" min="1" max="1000" value="1"></label><label class="field"><span>Unit selling price (₹)</span><input name="unitPrice" id="biz-pos-price" type="number" min="0.01" step="0.01" required></label>'+
  '<label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Tax rate</span><select name="taxRateBps"><option value="0">0%</option><option value="300">3%</option><option value="500">5%</option><option value="1200">12%</option><option value="1800">18%</option><option value="2800">28%</option></select></label>'+
  '<label class="field"><span>Payment received (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
- '<label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label><label class="field"><span>Sale date</span><input name="soldAt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'+
+ '<label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label><label class="field"><span>Sale date</span><input name="soldAt" type="date" value="'+indiaBusinessDateInput()+'"></label>'+
  '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>'+
  '<div class="notice span-two">The selling price is entered by the operator. This POS screen does not replace the existing detailed jewellery bill workflow or legal GST invoice review.</div>'+
  '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(stock.length?"":"disabled")+'>Create sale & reduce stock</button><span id="biz-pos-status" class="form-inline-status"></span></div></form></div></section>'+
@@ -1129,7 +1130,7 @@ function renderExpenses(){
  '<section class="panel editor-panel"><div class="panel-head"><h2>Record an expense</h2></div><div class="panel-body"><form id="biz-expense-form" class="form-grid">'+
  '<label class="field"><span>Category</span><select name="category"><option>Rent</option><option>Electricity</option><option>Staff payment</option><option>Transport</option><option>Maintenance</option><option>Packaging</option><option>Bank charges</option><option>Other</option></select></label>'+
  '<label class="field"><span>Amount (₹) *</span><input name="amount" type="number" min="0.01" step="0.01" required></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
- '<label class="field"><span>Date</span><input name="date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label><label class="field span-two"><span>Description *</span><input name="description" required maxlength="300"></label><label class="field span-two"><span>Reference / receipt</span><input name="reference" maxlength="100"></label>'+
+ '<label class="field"><span>Date</span><input name="date" type="date" value="'+indiaBusinessDateInput()+'"></label><label class="field span-two"><span>Description *</span><input name="description" required maxlength="300"></label><label class="field span-two"><span>Reference / receipt</span><input name="reference" maxlength="100"></label>'+
  '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save expense</button><span id="biz-expense-status" class="form-inline-status"></span></div></form></div></section>'+
  '<section class="panel"><div class="panel-head"><h2>Expense register</h2><small>'+state.expenses.length+' entries</small></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Expense</th><th>Mode</th><th>Reference</th><th>Amount</th><th></th></tr></thead><tbody>'+
  (state.expenses.length?state.expenses.map(x=>'<tr><td>'+businessDate(x.occurred_at)+'</td><td><strong>'+esc(x.category)+'</strong><div class="table-sub">'+esc(x.description)+'</div></td><td>'+esc(nice(x.payment_method))+'</td><td>'+esc(x.reference||"—")+'</td><td>'+businessMoney(x.amount)+'</td><td>'+(x.status==="posted"?'<button class="action-btn danger" data-biz-void-expense="'+esc(x.id)+'" type="button">Void</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="6"><div class="blank-state">No expenses recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
@@ -1309,7 +1310,7 @@ function renderAccounts(){
  '<label class="field"><span>Payment channel *</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
  '<label class="field"><span>Account / drawer label</span><input name="accountLabel" maxlength="100" placeholder="Main cash drawer / UPI account"></label>'+
  '<label class="field"><span>Opening balance (₹) *</span><input name="openingBalance" type="number" min="0" step="0.01" value="0" required></label>'+
- '<label class="field"><span>Effective from *</span><input name="effectiveFrom" type="date" value="'+new Date().toISOString().slice(0,10)+'" required></label>'+
+ '<label class="field"><span>Effective from *</span><input name="effectiveFrom" type="date" value="'+indiaBusinessDateInput()+'" required></label>'+
  '<label class="field span-two"><span>Verification note</span><textarea name="notes" rows="2" maxlength="500" placeholder="Cash counted / bank statement reference"></textarea></label>'+
  '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save opening balance</button><span id="biz-account-status" class="form-inline-status"></span></div></form></div></section>'+
  '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">PAYMENT CHANNEL SUMMARY</span><h2>Current channel balances</h2></div></div><div class="table-wrap"><table><thead><tr><th>Channel</th><th>Opening balance</th><th>Receipts</th><th>Supplier payments</th><th>Expenses</th><th>Calculated balance</th><th>Setup</th></tr></thead><tbody>'+
@@ -1338,7 +1339,7 @@ function renderBusinessReports(){
  return pageHeader("BUSINESS & INSIGHTS / REPORTS","Business reports","Date-filtered sales, purchases, expenses, fine-metal movements and current inventory. Totals use posted transactions only.")+
  '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">REPORT FILTER</span><h2>Choose report period</h2></div><button type="button" class="action-btn" id="biz-report-export">Export CSV</button></div><div class="panel-body"><form id="biz-report-filter" class="form-grid">'+
  '<label class="field"><span>From</span><input name="from" type="date" required value="'+esc(data.from||new Date().toISOString().slice(0,8)+"01")+'"></label>'+
- '<label class="field"><span>To</span><input name="to" type="date" required value="'+esc(data.to||new Date().toISOString().slice(0,10))+'"></label>'+
+ '<label class="field"><span>To</span><input name="to" type="date" required value="'+esc(data.to||indiaBusinessDateInput())+'"></label>'+
  '<div class="form-actions span-two"><button type="submit" class="primary-btn">Apply report filter</button><span id="biz-report-status" class="form-inline-status"></span></div></form></div></section>'+
  '<div class="business-overview-grid">'+
  '<article><span>Sales</span><strong>'+moneyValue(data.sales.total)+'</strong><small>'+Number(data.sales.count||0)+' invoices</small></article>'+
@@ -1414,7 +1415,7 @@ async function renderPage() {
     if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
     if(state.page==="exchanges") { await loadExchanges();content.innerHTML=renderExchanges();bindExchanges(); }
     if(state.page==="accounts") { await loadPaymentAccounts();content.innerHTML=renderAccounts();bindAccounts(); }
-    if(state.page==="business-reports") { const now=new Date().toISOString().slice(0,10),from=state.businessReports?.from||now.slice(0,8)+"01",to=state.businessReports?.to||now;await loadBusinessReports(from,to);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
+    if(state.page==="business-reports") { const now=indiaBusinessDateInput(),from=state.businessReports?.from||now.slice(0,8)+"01",to=state.businessReports?.to||now;await loadBusinessReports(from,to);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
