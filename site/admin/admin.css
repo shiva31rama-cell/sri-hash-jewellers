@@ -414,3 +414,42 @@ html, body {
 .media-metadata form{display:grid;gap:8px;margin-top:10px}
 .media-metadata .field{margin:0}
 @media(max-width:620px){.media-filters{grid-template-columns:1fr}}
+
+
+/* Always-visible owner sign-out control and clear brand asset previews. */
+.topbar-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #e2d8c9;
+  border-radius: 8px;
+  background: #f8f5ee;
+  color: #775b31;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.topbar-logout:hover {
+  background: #eee5d6;
+  border-color: #c8b58e;
+}
+:root[data-theme="dark"] .topbar-logout {
+  background: #24211c;
+  border-color: #494238;
+  color: #eee8dc;
+}
+.side-brand-logo {
+  display: block;
+  width: 39px;
+  height: 39px;
+  object-fit: contain;
+  flex: 0 0 39px;
+}
+.profile-asset-preview[hidden] { display: none !important; }
+@media (max-width: 740px) {
+  .topbar-right { gap: 7px; }
+  .topbar-logout { min-height: 34px; padding: 0 9px; font-size: 9px; }
+}
