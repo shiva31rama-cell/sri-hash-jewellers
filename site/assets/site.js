@@ -316,13 +316,12 @@ const CUSTOMER_ROUTE_VIEWS = {
   gallery: ["#gallery"],
   stories: ["#customer-stories"],
   services: ["#services"],
-  visit: ["#google-reviews", "#visit"]
+  visit: ["#visit"]
 };
 const CUSTOMER_ROUTE_ALIASES = {
   home:"home", collection:"designs", designs:"designs", gallery:"gallery",
   "customer-stories":"stories", stories:"stories",
-  services:"services", "brand-promotion":"home", about:"home",
-  "google-reviews":"visit", visit:"visit"
+  services:"services", "brand-promotion":"home", about:"home", visit:"visit"
 };
 let activeCustomerRoute = "home";
 function routeForCustomerHash(value) {
