@@ -28,6 +28,7 @@ jobs:
           node --input-type=module --check < "functions/api/[[path]].js"
           node --input-type=module --check < functions/_lib/auth.js
           node --input-type=module --check < functions/_lib/http.js
+          node --input-type=module --check < functions/_lib/business.mjs
           node --check functions/_lib/gold.mjs
           node --check functions/_lib/market-rates.mjs
           node --check scripts/market-rates.test.mjs
@@ -62,6 +63,62 @@ jobs:
               "SELECT last_attempt_at,last_status FROM market_refresh_guard WHERE id=1"
           ).fetchone()
           assert guard == ("", "never"), guard
+
+          required_tables = {
+              "business_customers", "business_suppliers", "inventory_items",
+              "inventory_movements", "business_purchases", "business_purchase_lines",
+              "business_supplier_payments", "business_sales", "business_sale_lines",
+              "business_sale_payments", "business_customer_ledger", "business_expenses",
+              "business_karigars", "business_karigar_jobs", "business_repairs",
+              "business_audit_log", "business_metal_accounts", "business_metal_movements",
+              "business_exchanges", "business_account_openings",
+          }
+          actual_tables = {
+              row[0] for row in database.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              ).fetchall()
+          }
+          missing = required_tables - actual_tables
+          assert not missing, f"Missing business tables: {sorted(missing)}"
+
+          job_columns = {
+              row[1] for row in database.execute("PRAGMA table_info(business_karigar_jobs)")
+          }
+          assert "metal_account_id" in job_columns, job_columns
+
+          database.execute(
+              """INSERT INTO business_metal_accounts
+                 (id,metal_type,purity_ppt,label,on_hand_mg,status,created_at,updated_at)
+                 VALUES('test-metal','gold',916,'test',1000,'active','now','now')"""
+          )
+          try:
+              database.execute(
+                  "UPDATE business_metal_accounts SET on_hand_mg=-1 WHERE id='test-metal'"
+              )
+              raise AssertionError("Negative fine-metal balance should be rejected.")
+          except sqlite3.IntegrityError:
+              pass
+          assert database.execute(
+              "SELECT on_hand_mg FROM business_metal_accounts WHERE id='test-metal'"
+          ).fetchone() == (1000,)
+
+          database.execute(
+              """INSERT INTO business_account_openings
+                 (id,payment_method,account_label,opening_balance_paise,effective_from,created_at,updated_at)
+                 VALUES('test-opening','cash','test drawer',125000,'2026-12-24','now','now')"""
+          )
+          assert database.execute(
+              "SELECT opening_balance_paise FROM business_account_openings WHERE payment_method='cash'"
+          ).fetchone() == (125000,)
+          try:
+              database.execute(
+                  """INSERT INTO business_account_openings
+                     (id,payment_method,opening_balance_paise,effective_from,created_at,updated_at)
+                     VALUES('bad-opening','cash',-1,'2026-12-24','now','now')"""
+              )
+              raise AssertionError("Negative opening balance should be rejected.")
+          except sqlite3.IntegrityError:
+              pass
 
           first_attempt = "2026-12-24T10:00:00.000Z"
           first_cutoff = "2026-12-24T09:50:00.000Z"

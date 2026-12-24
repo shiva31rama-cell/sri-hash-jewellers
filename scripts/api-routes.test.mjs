@@ -23,6 +23,15 @@ class MockStatement {
     if (this.sql.startsWith("SELECT id,title FROM services WHERE id=? AND published=1")) {
       return this.db.service;
     }
+    if (this.sql.startsWith("SELECT id,customer_code,full_name,phone FROM business_customers WHERE id=?")) {
+      return { id: "customer-1", customer_code: "CUS-TEST", full_name: "Exchange Customer", phone: "9876543210" };
+    }
+    if (this.sql.startsWith("SELECT id,metal_type,purity_ppt FROM business_metal_accounts WHERE id=?")) {
+      return { id: "metal-1", metal_type: "gold", purity_ppt: 916 };
+    }
+    if (this.sql.startsWith("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,wastage_mg,status FROM business_karigar_jobs WHERE id=?")) {
+      return this.db.karigarJob;
+    }
     if (this.sql.startsWith("SELECT id, email, active FROM admins WHERE id = ? LIMIT 1")) {
       return this.values[0] === "admin-1"
         ? { id: "admin-1", email: "owner@example.test", active: 1 }
@@ -44,10 +53,11 @@ class MockStatement {
 }
 
 class MockD1 {
-  constructor({ submissionCount = 0, service = { id: "svc-consult", title: "Jewellery consultation" }, profile = null } = {}) {
+  constructor({ submissionCount = 0, service = { id: "svc-consult", title: "Jewellery consultation" }, profile = null, karigarJob = { id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1", metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress" } } = {}) {
     this.submissionCount = submissionCount;
     this.service = service;
     this.profile = profile;
+    this.karigarJob = karigarJob;
     this.reads = [];
     this.writes = [];
   }
@@ -205,4 +215,166 @@ test("authenticated catalogue creation validates required fields", async () => {
   assert.equal(response.status, 400);
   assert.equal(payload.error.code, "VALIDATION_ERROR");
   assert.equal(db.writes.some(item => item.sql.startsWith("INSERT INTO products")), false);
+});
+
+
+test("business customer records are owner-authenticated and audited", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/customers", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { name: "Business Customer", phone: "9876543210", email: "customer@example.test" }
+  }, db);
+  assert.equal(response.status, 201);
+  assert.equal(payload.ok, true);
+  assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_customers")));
+  assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_audit_log")));
+  const indiaDateCode = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()).slice(2).replace(/-/g, "");
+  assert.match(payload.customerCode, new RegExp("^CUS-" + indiaDateCode + "-"), "Business record codes must use the India business date.");
+});
+
+test("business inventory endpoints reject unauthenticated requests", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/inventory", { method: "POST", body: {
+    sku: "SHJ-TEST-1", name: "Test Ring", category: "Rings", metalType: "gold"
+  } }, db);
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("business purchase rejects malformed decimal amounts with HTTP 400", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/purchases", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      lines: [{
+        sku: "SHJ-TEST-2", name: "Test Chain", category: "Chains", metalType: "gold",
+        quantity: 1, grossWeight: "2.500", stoneWeight: "0.000", purityPpt: 916,
+        unitCost: "not-a-price"
+      }],
+      discount: "0", tax: "0", paid: "0"
+    }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(db.writes.length, 0);
+});
+
+test("business POS rejects empty sales without writing financial records", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/sales", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { lines: [] }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(db.writes.length, 0);
+});
+
+
+test("karigar job returns accumulate wastage before completion reconciliation", async () => {
+  const db = new MockD1({ karigarJob: {
+    id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1",
+    metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress"
+  }});
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/karigar-jobs/job-1/return", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { returnedWeight: "5.000", wastageWeight: "0.500", status: "completed" }
+  }, db);
+  assert.equal(response.status, 200);
+  assert.equal(payload.ok, true);
+  const update = db.writes.find(item => item.sql.startsWith("UPDATE business_karigar_jobs SET metal_returned_mg"));
+  assert.ok(update, "cumulative job return should be saved");
+  assert.equal(update.values[0], 5000);
+  assert.equal(update.values[1], 500);
+  assert.match(update.sql, /wastage_mg=wastage_mg\+\?/);
+});
+
+test("karigar job rejects returned metal plus cumulative wastage above the issued weight", async () => {
+  const db = new MockD1({ karigarJob: {
+    id: "job-1", job_number: "JOB-TEST", metal_account_id: "metal-1",
+    metal_issued_mg: 10000, metal_returned_mg: 4000, wastage_mg: 500, status: "in_progress"
+  }});
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/karigar-jobs/job-1/return", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { returnedWeight: "5.100", wastageWeight: "0.500", status: "in_progress" }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "INVALID_METAL_RECONCILIATION");
+  assert.equal(db.writes.length, 0, "invalid metal reconciliation must not post ledger entries");
+});
+
+test("old-gold exchange is owner-authenticated", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/exchanges", { method: "POST", body: {
+    customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+    grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+    ratePerGram: "6500.00", deductions: "100.00", itemDescription: "Old gold chain",
+    customerApproved: true
+  } }, db);
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("old-gold exchange requires explicit customer approval before database posting", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/exchanges", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+      grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+      ratePerGram: "6500.00", deductions: "100.00", itemDescription: "Old gold chain",
+      customerApproved: false
+    }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "CUSTOMER_APPROVAL_REQUIRED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("payment account endpoints require an owner session", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/accounts");
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
+
+
+test("old-gold exchange computes net weight, fine weight and customer credit correctly", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/exchanges", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+      grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+      ratePerGram: "6500.00", deductions: "100.00",
+      itemDescription: "Old gold chain after purity test",
+      customerApproved: true
+    }
+  }, db);
+  assert.equal(response.status, 201);
+  assert.equal(payload.netWeightGrams, 9.5);
+  assert.equal(payload.fineWeightGrams, 8.702);
+  assert.equal(payload.grossValue, 56563);
+  assert.equal(payload.deductions, 100);
+  assert.equal(payload.finalValue, 56463);
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_exchanges")));
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_metal_movements")));
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_customer_ledger")));
 });

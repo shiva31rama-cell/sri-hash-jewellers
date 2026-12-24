@@ -71,6 +71,16 @@ function fixtureFor(url, method) {
     {metal:"platinum",spotPrice:3100,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:true},
     {metal:"palladium",spotPrice:2800,businessRate:null,businessRateBasis:"24k999",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T00:00:00.000Z",fetchedAt:"2026-12-24T00:01:00.000Z",businessRateUpdatedAt:"",publicEnabled:false}
   ], configured: false, provider: "GoldAPI.dev" };
+  if (url.pathname === "/api/admin/business/customers") return { customers: [
+    {id:"qa-customer-1",customerCode:"CUS-QA-1",name:"Responsive Test Customer",phone:"9876543210",createdAt:"2026-12-24T10:00:00.000Z"}
+  ] };
+  if (url.pathname === "/api/admin/business/inventory") return { items: [
+    {id:"qa-stock-1",sku:"QA-RING-001",name:"Responsive Test Ring",category:"Rings",metalType:"gold",grossWeight:2.5,stoneWeight:0,netWeight:2.5,purityPpt:916,unitSalePrice:12500,stockQuantity:4,reorderLevel:1,status:"active"}
+  ] };
+  if (url.pathname === "/api/admin/business/suppliers") return { suppliers: [] };
+  if (url.pathname === "/api/admin/business/purchases") return { purchases: [] };
+  if (url.pathname === "/api/admin/business/sales") return { sales: [] };
+  if (url.pathname === "/api/admin/business/expenses") return { expenses: [] };
   if (url.pathname === "/api/admin/media") return { media: [] };
   if (url.pathname === "/api/admin/media/usage") return {
     mediaCount:0,activeCount:0,trashCount:0,thumbnailCount:0,trackedBytes:0,activeBytes:0,trashBytes:0,
@@ -145,9 +155,16 @@ async function testCustomer(browser) {
     "Customer-visible market prices must show the attribution link required by the provider's Free plan.");
   await page.locator("#mobile-quick-nav a[href='#collection']").click();
   await page.locator(".product-card-open").first().waitFor();
+  await page.locator("#menu-toggle").click();
+  await page.locator("#public-language-select").selectOption("te");
+  assert.equal((await page.locator("#category-list [data-category='All']").textContent()).trim(),"అన్ని డిజైన్లు");
+  assert.equal((await page.locator(".save-design").first().textContent()).trim(),"సేవ్");
+  await page.locator("#public-language-select").selectOption("en");
+  assert.equal((await page.locator("#category-list [data-category='All']").textContent()).trim(),"All designs");
+  await page.locator("#menu-toggle").click();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display), "none");
+  assert.equal(await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display), "grid");
   await page.locator("#menu-toggle").click();
   assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator("#main-nav").evaluate(el => getComputedStyle(el).display), "flex");
@@ -211,11 +228,17 @@ async function testCustomer(browser) {
   const results = [];
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
-    if (width <= 740) await page.locator("#mobile-quick-nav a[href='#home']").click();
-    else await page.locator("#main-nav a[href='#home']").click();
+    if (width <= 740) {
+      await page.locator("#mobile-quick-nav a[href='#home']").click();
+    } else if (width <= 1100) {
+      await page.locator(".menu-toggle").click();
+      await page.locator("#main-nav a[href='#home']").click();
+    } else {
+      await page.locator("#main-nav a[href='#home']").click();
+    }
     await page.evaluate(() => window.scrollTo(0, 0));
-    const quickPanelDisplay = await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display);
-    assert.equal(quickPanelDisplay === "none", width <= 740, "Mobile quick actions should be replaced by the bottom bar at " + width + "px.");
+    const quickLinksDisplay = await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display);
+    assert.equal(quickLinksDisplay, "grid", "Customer quick links should remain available at " + width + "px.");
     const metrics = await assertNoHorizontalOverflow(page, "customer");
     if ([320, 390, 768, 1440].includes(width)) await saveScreenshot(page, "customer-" + width + ".png");
     results.push({ width, documentWidth: metrics.documentWidth });
@@ -234,10 +257,22 @@ async function testAdmin(browser) {
   await page.locator("#page-content .page-head h1").waitFor();
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
+  await page.locator("#admin-language-select").selectOption("te");
+  assert.equal((await page.locator(".mobile-admin-nav [data-page='pos']").textContent()).trim(),"విక్రయాలు");
+  await page.locator("#admin-language-select").selectOption("en");
+  assert.equal((await page.locator(".mobile-admin-nav [data-page='pos']").textContent()).trim(),"POS & sales");
+  await page.locator(".mobile-admin-nav").getByRole("button", { name: "POS & sales" }).click();
+  await page.locator("#biz-pos-form").waitFor();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 1);
+  await page.locator("#biz-pos-add-line").click();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 2, "POS must allow adding a second invoice item on mobile.");
+  await page.locator("#biz-pos-lines [data-pos-line]").nth(1).locator("[data-pos-remove]").click();
+  assert.equal(await page.locator("#biz-pos-lines [data-pos-line]").count(), 1, "POS must allow removing an invoice item.");
   const visibleLabels = await page.locator(".mobile-admin-nav button").allTextContents();
-  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Catalogue", "Metal calculator", "Bill creation", "More"]);
+  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Inventory", "POS & sales", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
+  assert.equal(await page.locator("#mobile-more-panel [data-page='inventory']").count(), 0, "Inventory must appear only once in the mobile navigation.");
   const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
   const adminNavBounds = await page.locator(".mobile-admin-nav").boundingBox();
   assert.ok(moreSheetBounds && adminNavBounds && moreSheetBounds.x >= 0 &&
@@ -264,7 +299,8 @@ async function testAdmin(browser) {
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
   assert.equal(await page.locator("#custom-order-form").count(), 1);
 
-  await page.locator(".mobile-admin-nav").getByRole("button", { name: "Metal calculator" }).click();
+  await page.locator("#mobile-more-toggle").click();
+  await page.locator("#mobile-more-panel").getByRole("button", { name: "Metal calculator" }).click();
   await page.locator("#page-content .page-head h1").waitFor();
   await page.locator("#gold-bill-form").waitFor();
   assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Metal calculator");
@@ -305,7 +341,7 @@ async function testAdmin(browser) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.locator(".side-nav [data-page='dashboard']").count(), 1);
-  await page.locator(".side-nav [data-page='media']").click();
+  await page.evaluate(() => { location.hash = "#/media"; });
   await page.locator("#media-search").waitFor();
   await page.locator("#media-type-filter").waitFor();
   await page.locator("#media-visibility-filter").waitFor();

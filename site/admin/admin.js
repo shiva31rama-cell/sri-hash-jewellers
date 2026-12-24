@@ -48,15 +48,16 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [], businessReports: null, exchanges: [], paymentAccounts: null };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
+  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],["business-reports","Business reports","chart"],["exchanges","Old-gold exchange","gem"],["accounts","Accounts & cash","chart"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
-const MOBILE_PRIMARY=["dashboard","products","gold","bills"];
-const MOBILE_MORE=["gallery","services","locations","custom-orders","market-rates","media","analytics","settings"];
+const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
+const MOBILE_MORE=["products","customers","suppliers","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","exchanges","accounts","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -126,12 +127,40 @@ function renderAuth(mode = "login", message = "") {
     }
   });
 }
+const ADMIN_TRANSLATIONS={"OVERVIEW":"అవలోకనం","STOREFRONT":"కస్టమర్ వెబ్‌సైట్","BUSINESS OPERATIONS":"వ్యాపార నిర్వహణ","BILLING":"బిల్లింగ్","BUSINESS & INSIGHTS":"వ్యాపార విశ్లేషణ","BUSINESS MANAGEMENT":"వ్యాపార నిర్వహణ","Overview":"అవలోకనం","Catalogue":"క్యాటలాగ్","Gallery":"గ్యాలరీ","Services":"సేవలు","Locations":"ప్రదేశాలు","Custom orders & stories":"కస్టమ్ ఆర్డర్లు & కథనాలు","Customers":"వినియోగదారులు","Suppliers":"సరఫరాదారులు","Inventory":"నిల్వ","Metal stock":"లోహ నిల్వ","Purchases":"కొనుగోళ్లు","POS & sales":"విక్రయాలు","Expenses":"ఖర్చులు","Karigars":"కార్మికులు","Karigar jobs":"కార్మిక పనులు","Repairs":"మరమ్మతులు","Business reports":"వ్యాపార నివేదికలు","Old-gold exchange":"పాత బంగారం మార్పిడి","Accounts & cash":"ఖాతాలు & నగదు","Market rates":"మార్కెట్ ధరలు","Metal calculator":"లోహ కాలిక్యులేటర్","Bill creation":"బిల్లు సృష్టి","Media library":"మీడియా లైబ్రరీ","Reports":"నివేదికలు","Business profile":"వ్యాపార ప్రొఫైల్","View customer website":"కస్టమర్ వెబ్‌సైట్ చూడండి","Sign out of owner portal":"యజమాని పోర్టల్ నుండి బయటకు వెళ్లండి","Sign out":"లాగ్ అవుట్","More":"మరిన్ని","More tools":"మరిన్ని సాధనాలు","Close":"మూసివేయి","Refresh":"రిఫ్రెష్","Today’s sales":"నేటి విక్రయాలు","Today’s purchases":"నేటి కొనుగోళ్లు","Sales this month":"ఈ నెల విక్రయాలు","Outstanding receivables":"వసూలు కావాల్సిన మొత్తం","Month expenses":"ఈ నెల ఖర్చులు","Active customers":"యాక్టివ్ వినియోగదారులు","Active suppliers":"యాక్టివ్ సరఫరాదారులు","Inventory pieces":"నిల్వలో ఉన్న వస్తువులు","Customer name *":"వినియోగదారు పేరు *","Mobile":"మొబైల్","Email":"ఈమెయిల్","Date of birth":"పుట్టిన తేదీ","Anniversary":"వార్షికోత్సవం","Address":"చిరునామా","Private notes":"వ్యక్తిగత గమనికలు","Save customer":"వినియోగదారుని సేవ్ చేయండి","Customer directory":"వినియోగదారుల జాబితా","SKU *":"SKU *","Item name *":"వస్తువు పేరు *","Category *":"వర్గం *","Metal type":"లోహ రకం","Gross weight (g)":"మొత్తం బరువు (గ్రా)","Stone weight (g)":"రాయి బరువు (గ్రా)","Purity (ppt)":"శుద్ధత (ppt)","Barcode / QR value":"బార్‌కోడ్ / QR విలువ","Unit selling price (₹)":"యూనిట్ విక్రయ ధర (₹)","Quantity":"పరిమాణం","Discount (₹)":"తగ్గింపు (₹)","Tax rate":"పన్ను రేటు","Payment received (₹)":"అందిన చెల్లింపు (₹)","Payment method":"చెల్లింపు విధానం","Payment reference":"చెల్లింపు రిఫరెన్స్","Sale date":"విక్రయ తేదీ","Notes":"గమనికలు","Add item":"వస్తువు జోడించండి","Remove":"తొలగించండి","Create sale & reduce stock":"విక్రయం నమోదు చేసి నిల్వ తగ్గించండి","Create sales invoice":"విక్రయ బిల్లు సృష్టించండి","Invoice items":"బిల్లు వస్తువులు","Subtotal":"ఉప మొత్తం","Tax":"పన్ను","Invoice total":"బిల్లు మొత్తం","Balance after payment":"చెల్లింపు తర్వాత బాకీ","Record an expense":"ఖర్చు నమోదు చేయండి","Save expense":"ఖర్చు సేవ్ చేయండి","Receive a purchase":"కొనుగోలు స్వీకరించండి","Register an item":"వస్తువు నమోదు చేయండి","Customer":"వినియోగదారు","Supplier":"సరఫరాదారు","Save":"సేవ్ చేయండి","Cancel":"రద్దు చేయండి"};
+function applyAdminLanguage(){
+ const selected=localStorage.getItem("sri-hash-admin-language")==="te"?"te":"en";
+ const picker=root.querySelector("#admin-language-select");
+ if(picker)picker.value=selected;
+ document.documentElement.lang=selected==="te"?"te-IN":"en-IN";
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node;
+ while((node=walker.nextNode())){
+  const raw=node.nodeValue||"",trimmed=raw.trim();
+  if(!trimmed)continue;
+  if(node.__adminEnglishText===undefined)node.__adminEnglishText=trimmed;
+  const translated=selected==="te"?(ADMIN_TRANSLATIONS[node.__adminEnglishText]||node.__adminEnglishText):node.__adminEnglishText;
+  if(translated!==trimmed)node.nodeValue=raw.replace(trimmed,translated);
+ }
+ root.querySelectorAll("[placeholder],[aria-label],[title]").forEach(element=>{
+  for(const attribute of ["placeholder","aria-label","title"]){
+   if(!element.hasAttribute(attribute))continue;
+   const key="__adminEnglish_"+attribute;
+   if(element[key]===undefined)element[key]=element.getAttribute(attribute);
+   const original=element[key];
+   const translated=selected==="te"?(ADMIN_TRANSLATIONS[original]||original):original;
+   if(element.getAttribute(attribute)!==translated)element.setAttribute(attribute,translated);
+  }
+ });
+}
+
 function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
+    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","metal-stock","purchases","pos","exchanges","expenses","karigars","jobs","repairs","accounts"]],
     ["BILLING",["market-rates","gold","bills"]],
-    ["BUSINESS & INSIGHTS",["media","analytics","settings"]]
+    ["BUSINESS & INSIGHTS",["business-reports","media","analytics","settings"]]
   ];
   const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
   const mobilePrimary=MOBILE_PRIMARY.map(id=>{const item=NAV.find(row=>row[0]===id);return `<button type="button" data-page="${id}" class="${state.page===id?"active":""}">${iconSvg(item[2])}<span>${item[1]}</span></button>`;}).join("");
@@ -146,7 +175,7 @@ function shell() {
         <div class="side-bottom"><a href="/" target="_blank" rel="noopener">↗ View customer website</a><button id="logout-button" type="button">Sign out of owner portal</button></div>
       </aside>
       <main class="admin-main">
-        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><label class="admin-theme-control"><span class="sr-only">Owner workspace theme</span><select class="theme-select" id="admin-theme-select" aria-label="Choose owner workspace theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
+        <header class="topbar"><div class="topbar-title"><small>OWNER WORKSPACE / SRI HASH</small><strong id="current-page-title">${NAV.find(item => item[0] === state.page)?.[1] || "Overview"}</strong></div><div class="topbar-right"><label class="admin-theme-control"><span class="sr-only">Owner workspace theme</span><select class="theme-select" id="admin-theme-select" aria-label="Choose owner workspace theme"><option value="forest">Forest</option><option value="ivory">Ivory</option><option value="dark">Midnight</option></select></label><label class="admin-language-control"><span class="sr-only">Owner workspace language</span><select class="theme-select" id="admin-language-select" aria-label="Choose owner workspace language"><option value="en">English</option><option value="te">తెలుగు</option></select></label><div class="owner-pill"><span class="owner-avatar" aria-hidden="true">O</span><span>${esc(state.admin?.email || "Owner")}</span></div><button class="topbar-logout" id="topbar-logout" type="button" aria-label="Sign out of owner portal">Sign out</button></div></header>
         <div class="content" id="page-content"><div class="blank-state">Loading your business workspace…</div></div>
       </main>
     </div>
@@ -182,6 +211,9 @@ function shell() {
   };
   applyTheme(localStorage.getItem("sri-hash-admin-theme")||"forest");
   themeSelect?.addEventListener("change",event=>applyTheme(event.target.value));
+  const languageSelect=$("#admin-language-select");
+  applyAdminLanguage();
+  languageSelect?.addEventListener("change",event=>{localStorage.setItem("sri-hash-admin-language",event.target.value==="te"?"te":"en");applyAdminLanguage();});
 }
 async function loadData() {
   const [dashboard, profile, products, services, locations] = await Promise.all([
@@ -981,12 +1013,523 @@ async function refreshAnalytics() {
   $("#product-report").innerHTML=data.products?.length?data.products.map(row=>`<tr><td>${esc(row.name)}</td><td>${esc(row.category)}</td><td>${row.views}</td></tr>`).join(""):'<tr><td colspan="3">No catalogue views yet.</td></tr>';
   $("#event-bars").innerHTML=data.events?.length?data.events.map(row=>`<div class="bar-row"><span>${nice(row.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(row.total)/Math.max(...data.events.map(e=>Number(e.total)),1)*100))}%"></div></div><strong>${row.total}</strong></div>`).join(""):'<p class="subtle">No customer actions recorded yet.</p>';
 }
+
+function indiaBusinessDateInput(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());}
+function businessMoney(value){return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0);}
+function businessDate(value){return value?new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"—";}
+function businessStatus(value){return '<span class="business-status">'+esc(nice(value))+'</span>';}
+async function loadBusinessLists(){
+ const [c,s,i,p,v,e]=await Promise.all([api("admin/business/customers"),api("admin/business/suppliers"),api("admin/business/inventory"),api("admin/business/purchases"),api("admin/business/sales"),api("admin/business/expenses")]);
+ state.customers=c.customers||[];state.suppliers=s.suppliers||[];state.inventory=i.items||[];state.purchases=p.purchases||[];state.sales=v.sales||[];state.expenses=e.expenses||[];
+}
+function renderCustomers(){
+ return pageHeader("BUSINESS OPERATIONS / CRM","Customers","Owner-managed customer profiles and purchase/payment records.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Add a customer</h2></div><div class="panel-body"><form id="biz-customer-form" class="form-grid">'+
+ '<label class="field"><span>Customer name *</span><input name="name" required maxlength="120"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field"><span>Email</span><input name="email" type="email" maxlength="120"></label><label class="field"><span>Date of birth</span><input name="dateOfBirth" type="date"></label>'+
+ '<label class="field"><span>Anniversary</span><input name="anniversaryDate" type="date"></label><label class="field span-two"><span>Address</span><textarea name="address" rows="2" maxlength="500"></textarea></label>'+
+ '<label class="field span-two"><span>Private notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save customer</button><span id="biz-customer-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Customer directory</h2><small>'+state.customers.length+' active</small></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Mobile</th><th>ID</th><th>Added</th><th></th></tr></thead><tbody>'+
+ (state.customers.length?state.customers.map(x=>'<tr><td><strong class="table-primary">'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.email||x.address||"")+'</div></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.customerCode)+'</td><td>'+businessDate(x.createdAt)+'</td><td><button class="action-btn" type="button" data-biz-customer-ledger="'+esc(x.id)+'">Ledger</button> <button class="action-btn danger" type="button" data-biz-archive-customer="'+esc(x.id)+'">Archive</button></td></tr>').join(""):'<tr><td colspan="5"><div class="blank-state">No customers yet.</div></td></tr>')+'</tbody></table></div></section><dialog id="biz-customer-ledger-dialog" class="business-history-dialog"><div class="panel-head"><div><span class="dashboard-kicker">CUSTOMER ACCOUNT</span><h2 id="biz-customer-ledger-title">Customer ledger</h2><p id="biz-customer-ledger-balance" class="subtle"></p></div><button type="button" class="action-btn" id="biz-customer-ledger-close">Close</button></div><div class="table-wrap" id="biz-customer-ledger-body"></div></dialog>';
+}
+function bindCustomers(){
+ const form=$("#biz-customer-form"),status=$("#biz-customer-status");
+ form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector("button");b.disabled=true;const data=Object.fromEntries(new FormData(form).entries());try{await api("admin/business/customers",{method:"POST",body:JSON.stringify(data)});await loadBusinessLists();navigate("customers");notify("Customer saved.");}catch(err){status.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-archive-customer]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Archive this customer? Existing financial records are retained."))return;b.disabled=true;try{await api("admin/business/customers/"+encodeURIComponent(b.dataset.bizArchiveCustomer)+"/archive",{method:"POST",body:"{}"});await loadBusinessLists();navigate("customers");notify("Customer archived.");}catch(err){notify(err.message);b.disabled=false;}}));
+
+ root.querySelectorAll("[data-biz-customer-ledger]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;
+   try{
+     const data=await api("admin/business/customers/"+encodeURIComponent(button.dataset.bizCustomerLedger)+"/ledger");
+     const title=$("#biz-customer-ledger-title"),balance=$("#biz-customer-ledger-balance"),host=$("#biz-customer-ledger-body"),dialog=$("#biz-customer-ledger-dialog");
+     title.textContent=(data.customer?.full_name||"Customer")+" · "+(data.customer?.customer_code||"");
+     balance.textContent="Net ledger balance: "+businessMoney(data.balance)+" (debit increases the customer balance; credit reduces it).";
+     host.innerHTML='<table><thead><tr><th>Date</th><th>Entry</th><th>Reference</th><th>Debit</th><th>Credit</th><th>Note</th></tr></thead><tbody>'+
+       ((data.entries||[]).map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.entry_type))+'</td><td>'+esc(x.reference_type||"")+' '+esc(x.reference_id||"")+'</td><td>'+businessMoney(x.debit)+'</td><td>'+businessMoney(x.credit)+'</td><td>'+esc(x.note||"")+'</td></tr>').join("")||'<tr><td colspan="6">No ledger entries yet.</td></tr>')+'</tbody></table>';
+     dialog.showModal();
+   }catch(error){notify(error.message);}
+   finally{button.disabled=false;}
+ }));
+ $("#biz-customer-ledger-close")?.addEventListener("click",()=>$("#biz-customer-ledger-dialog")?.close());
+}
+function renderSuppliers(){
+ return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Suppliers","Maintain supplier contacts for purchase records.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Add a supplier</h2></div><div class="panel-body"><form id="biz-supplier-form" class="form-grid">'+
+ '<label class="field"><span>Supplier name *</span><input name="name" required maxlength="140"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field"><span>Email</span><input name="email" type="email" maxlength="120"></label><label class="field"><span>GSTIN</span><input name="gstin" maxlength="20"></label>'+
+ '<label class="field span-two"><span>Address</span><textarea name="address" rows="2" maxlength="500"></textarea></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save supplier</button><span id="biz-supplier-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Supplier directory</h2><small>'+state.suppliers.length+' active</small></div><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Mobile</th><th>GSTIN</th><th>ID</th></tr></thead><tbody>'+
+ (state.suppliers.length?state.suppliers.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.gstin||"—")+'</td><td>'+esc(x.supplierCode)+'</td></tr>').join(""):'<tr><td colspan="4"><div class="blank-state">No suppliers yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindSuppliers(){const f=$("#biz-supplier-form"),st=$("#biz-supplier-status");f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/suppliers",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("suppliers");notify("Supplier saved.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});}
+function renderInventory(){
+ const metals=[["gold","Gold"],["silver","Silver"],["diamond","Diamond"],["platinum","Platinum"],["palladium","Palladium"],["other","Other"]];
+ return pageHeader("BUSINESS OPERATIONS / STOCK","Inventory & stock","Register identified items, track piece quantity and preserve stock movement history.")+
+ '<div class="notice warning">Use one SKU for a consistent item specification. Stock adjustments require a reason and are recorded in the audit trail.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register an item</h2></div><div class="panel-body"><form id="biz-inventory-form" class="form-grid">'+
+ '<label class="field"><span>SKU *</span><input name="sku" required maxlength="64"></label><label class="field"><span>Item name *</span><input name="name" required maxlength="140"></label>'+
+ '<label class="field"><span>Category *</span><input name="category" required maxlength="80"></label><label class="field"><span>Metal type</span><select name="metalType">'+metals.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Gross weight (g)</span><input name="grossWeight" type="number" min="0" step="0.001" value="0"></label><label class="field"><span>Stone weight (g)</span><input name="stoneWeight" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="0" max="1000" value="0"></label><label class="field"><span>HUID</span><input name="huid" maxlength="40"></label>'+
+ '<label class="field"><span>Barcode / QR value</span><input name="barcode" maxlength="80"></label><label class="field"><span>Opening stock</span><input name="openingQuantity" type="number" min="0" max="10000" value="0"></label>'+
+ '<label class="field"><span>Reorder level</span><input name="reorderLevel" type="number" min="0" max="10000" value="0"></label><label class="field"><span>Unit cost (₹)</span><input name="unitCost" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Unit selling price (₹)</span><input name="unitSalePrice" type="number" min="0" step="0.01" value="0"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save item</button><span id="biz-inventory-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Stock register</h2><small>'+state.inventory.length+' SKUs</small></div><div class="table-wrap"><table><thead><tr><th>Item / SKU</th><th>Metal</th><th>Net weight</th><th>Purity</th><th>Qty</th><th>Reorder</th><th>Price</th><th></th></tr></thead><tbody>'+
+ (state.inventory.length?state.inventory.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.sku)+' · '+esc(x.category)+(x.huid?' · '+esc(x.huid):'')+'</div></td><td>'+esc(nice(x.metalType))+'</td><td>'+Number(x.netWeight).toFixed(3)+' g</td><td>'+x.purityPpt+' ppt</td><td><strong>'+x.stockQuantity+'</strong></td><td>'+x.reorderLevel+'</td><td>'+businessMoney(x.unitSalePrice)+'</td><td><details class="stock-adjust-details"><summary>Adjust</summary><form data-biz-stock-adjust="'+esc(x.id)+'" class="stock-adjust-form"><input name="quantityDelta" type="number" required placeholder="+/- qty"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Save</button></form></details><button type="button" class="action-btn" data-biz-stock-history="'+esc(x.id)+'">History</button></td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No stock items yet. Register an item or receive a purchase.</div></td></tr>')+
+ '</tbody></table></div></section><dialog id="biz-stock-history-dialog" class="business-history-dialog"><div class="panel-head"><div><span class="dashboard-kicker">STOCK TRACEABILITY</span><h2 id="biz-stock-history-title">Item movement history</h2></div><button type="button" class="action-btn" id="biz-stock-history-close">Close</button></div><div class="table-wrap" id="biz-stock-history-body"></div></dialog>';
+}
+function bindInventory(){
+ const f=$("#biz-inventory-form"),st=$("#biz-inventory-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("inventory");notify("Inventory item registered.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-stock-adjust]").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory/"+encodeURIComponent(f.dataset.bizStockAdjust)+"/adjust",{method:"POST",body:JSON.stringify({quantityDelta:Number(d.quantityDelta),reason:d.reason})});await loadBusinessLists();navigate("inventory");notify("Stock movement recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+
+ root.querySelectorAll("[data-biz-stock-history]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;
+   try{
+     const data=await api("admin/business/inventory/"+encodeURIComponent(button.dataset.bizStockHistory)+"/movements");
+     const host=$("#biz-stock-history-body"),title=$("#biz-stock-history-title"),dialog=$("#biz-stock-history-dialog");
+     title.textContent=(data.item?.sku||"")+" · "+(data.item?.name||"");
+     host.innerHTML='<table><thead><tr><th>Date</th><th>Movement</th><th>Quantity</th><th>Weight</th><th>Reference</th><th>Note</th></tr></thead><tbody>'+
+       ((data.movements||[]).map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.movement_type))+'</td><td>'+Number(x.quantity_delta||0)+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td><td>'+esc(x.reference_type||"")+' '+esc(x.reference_id||"")+'</td><td>'+esc(x.note||"")+'</td></tr>').join("")||'<tr><td colspan="6">No movements recorded.</td></tr>')+'</tbody></table>';
+     dialog.showModal();
+   }catch(error){notify(error.message);}
+   finally{button.disabled=false;}
+ }));
+ $("#biz-stock-history-close")?.addEventListener("click",()=>$("#biz-stock-history-dialog")?.close());
+}
+function renderPurchases(){
+ return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Purchase receiving","Receive stock from suppliers. The purchase, inventory and stock movement are recorded together.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Receive a purchase</h2></div><div class="panel-body"><form id="biz-purchase-form" class="form-grid">'+
+ '<label class="field"><span>Supplier</span><select name="supplierId"><option value="">Other / walk-in supplier</option>'+state.suppliers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Supplier invoice reference</span><input name="supplierInvoiceNumber" maxlength="100"></label><label class="field"><span>Purchase date</span><input name="purchasedAt" type="date" value="'+indiaBusinessDateInput()+'"></label>'+
+ '<label class="field"><span>SKU *</span><input name="sku" required maxlength="64"></label><label class="field"><span>Item name *</span><input name="name" required maxlength="140"></label>'+
+ '<label class="field"><span>Category *</span><input name="category" required maxlength="80"></label><label class="field"><span>Metal type</span><select name="metalType"><option value="gold">Gold</option><option value="silver">Silver</option><option value="diamond">Diamond</option><option value="platinum">Platinum</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Gross weight (g)</span><input name="grossWeight" type="number" step="0.001" min="0" value="0"></label><label class="field"><span>Stone weight (g)</span><input name="stoneWeight" type="number" step="0.001" min="0" value="0"></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="0" max="1000" value="0"></label><label class="field"><span>Quantity received</span><input name="quantity" type="number" min="1" max="1000" value="1"></label>'+
+ '<label class="field"><span>Unit cost (₹)</span><input name="unitCost" type="number" min="0.01" step="0.01" required></label><label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Tax / charges (₹)</span><input name="tax" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Initial payment (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="notice span-two">A repeated SKU can receive more pieces only when metal type, net weight and purity match its existing specification. Use a different SKU for a different specification.</div>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Receive purchase & update stock</button><span id="biz-purchase-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Purchase register</h2><small>'+state.purchases.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Purchase</th><th>Supplier</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th>Action</th></tr></thead><tbody>'+
+  (state.purchases.length?state.purchases.map(x=>'<tr><td>'+esc(x.purchase_number)+'</td><td>'+esc(x.supplierName||"—")+'</td><td>'+businessDate(x.purchased_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td><td>'+(x.status==="received"&&x.balance>0?'<button type="button" class="action-btn" data-biz-purchase-payment="'+esc(x.id)+'">Record payment</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="7"><div class="blank-state">No purchases recorded yet.</div></td></tr>')+'</tbody></table></div></section>'
+}
+function bindPurchases(){
+ const f=$("#biz-purchase-form"),st=$("#biz-purchase-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;
+ const line={sku:v.sku,name:v.name,category:v.category,metalType:v.metalType,grossWeight:v.grossWeight,stoneWeight:v.stoneWeight,purityPpt:v.purityPpt,quantity:Number(v.quantity),unitCost:v.unitCost};
+ try{const r=await api("admin/business/purchases",{method:"POST",body:JSON.stringify({...v,lines:[line]})});await loadBusinessLists();navigate("purchases");notify("Purchase "+r.purchaseNumber+" received and stock updated.");}
+ catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-purchase-payment]").forEach(b=>b.addEventListener("click",async()=>{
+   const amount=prompt("Supplier payment amount in rupees:");if(amount===null||!amount.trim())return;
+   const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;
+   const reference=prompt("Payment reference (optional):","")||"";b.disabled=true;
+   try{await api("admin/business/purchases/"+encodeURIComponent(b.dataset.bizPurchasePayment)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase(),reference})});await loadBusinessLists();navigate("purchases");notify("Supplier payment recorded.");}
+   catch(err){notify(err.message);b.disabled=false;}
+ }));
+}
+function posLineMarkup(stock,index){
+ const options=stock.map(x=>'<option value="'+esc(x.id)+'" data-price="'+esc(x.unitSalePrice)+'" data-stock="'+esc(x.stockQuantity)+'">'+esc(x.sku)+' · '+esc(x.name)+' · '+x.stockQuantity+' available</option>').join("");
+ return '<article class="pos-line" data-pos-line><div class="pos-line-head"><strong>Item '+(index+1)+'</strong><button class="action-btn" type="button" data-pos-remove '+(index===0?'disabled':'')+'>Remove</button></div>'+
+ '<label class="field"><span>Inventory item *</span><select name="itemId" '+(index===0?'id="biz-pos-item"':'')+' required><option value="">Choose stock</option>'+options+'</select></label>'+
+ '<label class="field"><span>Quantity</span><input name="quantity" type="number" min="1" max="1000" value="1" required></label>'+
+ '<label class="field"><span>Unit selling price (₹)</span><input name="unitPrice" '+(index===0?'id="biz-pos-price"':'')+' type="number" min="0.01" step="0.01" required></label>'+
+ '<div class="pos-line-total"><span>Line total</span><strong data-pos-line-total>₹0.00</strong></div></article>';
+}
+function updatePosTotals(form){
+ let subtotal=0;
+ form.querySelectorAll("[data-pos-line]").forEach(row=>{
+  const quantity=Math.max(0,Number(row.querySelector('[name="quantity"]')?.value||0));
+  const price=Math.max(0,Number(row.querySelector('[name="unitPrice"]')?.value||0));
+  const line=Number.isFinite(quantity*price)?quantity*price:0;
+  subtotal+=line;
+  row.querySelector("[data-pos-line-total]").textContent=businessMoney(line);
+ });
+ const discount=Math.max(0,Number(form.elements.discount?.value||0));
+ const rate=Math.max(0,Number(form.elements.taxRateBps?.value||0));
+ const taxable=Math.max(0,subtotal-discount);
+ const tax=Math.round(taxable*rate/100)/100;
+ const total=taxable+tax;
+ const paid=Math.max(0,Number(form.elements.paid?.value||0));
+ const summary=form.querySelector("#biz-pos-totals");
+ if(summary){
+  summary.querySelector("[data-pos-subtotal]").textContent=businessMoney(subtotal);
+  summary.querySelector("[data-pos-tax]").textContent=businessMoney(tax);
+  summary.querySelector("[data-pos-total]").textContent=businessMoney(total);
+  summary.querySelector("[data-pos-balance]").textContent=businessMoney(Math.max(0,total-paid));
+ }
+}
+function renderPos(){
+ const stock=state.inventory.filter(x=>x.stockQuantity>0);
+ return pageHeader("BUSINESS OPERATIONS / POINT OF SALE","POS & sales","Create a multi-item sales invoice. Stock, payment and customer ledger entries are posted together.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Create sales invoice</h2><small>Up to 20 stock items per invoice.</small></div><div class="panel-body"><form id="biz-pos-form" class="form-grid">'+
+ '<label class="field"><span>Customer</span><select name="customerId"><option value="">Walk-in customer</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.customerCode)+'</option>').join("")+'</select></label>'+
+ '<div class="pos-lines-wrap span-two"><div class="pos-lines-head"><div><h3>Invoice items</h3><p>Select stock items and quantities. Prices are captured on this invoice.</p></div><button class="action-btn" id="biz-pos-add-line" type="button" '+(stock.length?'':'disabled')+'>＋ Add item</button></div><div id="biz-pos-lines">'+(stock.length?posLineMarkup(stock,0):'<div class="blank-state">No available stock. Receive or register inventory before creating a sale.</div>')+'</div></div>'+
+ '<label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Tax rate</span><select name="taxRateBps"><option value="0">0%</option><option value="300">3%</option><option value="500">5%</option><option value="1200">12%</option><option value="1800">18%</option><option value="2800">28%</option></select></label>'+
+ '<label class="field"><span>Payment received (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label><label class="field"><span>Sale date</span><input name="soldAt" type="date" value="'+indiaBusinessDateInput()+'"></label>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>'+
+ '<div class="pos-totals span-two" id="biz-pos-totals"><div><span>Subtotal</span><strong data-pos-subtotal>₹0.00</strong></div><div><span>Tax</span><strong data-pos-tax>₹0.00</strong></div><div><span>Invoice total</span><strong data-pos-total>₹0.00</strong></div><div><span>Balance after payment</span><strong data-pos-balance>₹0.00</strong></div></div>'+
+ '<div class="notice span-two">This stock-ledger POS records SKU-level sales and payment movements. It does not replace the existing detailed gold bill workflow or statutory GST invoice review. Historical rates and amounts are stored with each sale.</div>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(stock.length?'':'disabled')+'>Create sale & reduce stock</button><span id="biz-pos-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Recent sales</h2><small>'+state.sales.length+' invoices</small></div><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th></th></tr></thead><tbody>'+
+ (state.sales.length?state.sales.map(x=>'<tr><td>'+esc(x.invoice_number)+'</td><td>'+esc(x.customer_name_snapshot||"Walk-in")+'</td><td>'+businessDate(x.sold_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td><td>'+(x.status==="issued"&&x.balance>0?'<button class="action-btn" data-biz-collect="'+esc(x.id)+'" type="button">Collect</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="7"><div class="blank-state">No sales recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindPos(){
+ const f=$("#biz-pos-form"),st=$("#biz-pos-status"),linesRoot=$("#biz-pos-lines");
+ if(!f)return;
+ const stock=state.inventory.filter(x=>x.stockQuantity>0);
+ const add=$("#biz-pos-add-line");
+ add?.addEventListener("click",()=>{
+  const count=linesRoot.querySelectorAll("[data-pos-line]").length;
+  if(count>=20)return;
+  linesRoot.insertAdjacentHTML("beforeend",posLineMarkup(stock,count));
+  linesRoot.querySelectorAll("[data-pos-remove]").forEach(button=>button.disabled=false);
+  if(count+1>=20)add.disabled=true;
+  updatePosTotals(f);
+ });
+ linesRoot?.addEventListener("click",event=>{
+  const button=event.target.closest("[data-pos-remove]");
+  if(!button)return;
+  const rows=linesRoot.querySelectorAll("[data-pos-line]");
+  if(rows.length<=1)return;
+  button.closest("[data-pos-line]")?.remove();
+  linesRoot.querySelectorAll("[data-pos-line]").forEach((row,index)=>{
+   row.querySelector(".pos-line-head strong").textContent="Item "+(index+1);
+   row.querySelector("[data-pos-remove]").disabled=linesRoot.querySelectorAll("[data-pos-line]").length===1;
+  });
+  if(add)add.disabled=false;
+  updatePosTotals(f);
+ });
+ linesRoot?.addEventListener("change",event=>{
+  const select=event.target.closest('select[name="itemId"]');
+  if(select){
+   const option=select.selectedOptions[0],price=select.closest("[data-pos-line]")?.querySelector('[name="unitPrice"]');
+   if(option?.dataset.price&&price)price.value=option.dataset.price;
+  }
+  updatePosTotals(f);
+ });
+ f.addEventListener("input",()=>updatePosTotals(f));
+ updatePosTotals(f);
+ f.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const rows=[...f.querySelectorAll("[data-pos-line]")];
+  const saleLines=rows.map(row=>({
+   itemId:row.querySelector('[name="itemId"]').value,
+   quantity:Number(row.querySelector('[name="quantity"]').value),
+   unitPrice:row.querySelector('[name="unitPrice"]').value
+  }));
+  if(!saleLines.length||saleLines.some(line=>!line.itemId||!Number.isInteger(line.quantity)||line.quantity<1||!line.unitPrice||Number(line.unitPrice)<=0)){
+   st.textContent="Choose a stock item, valid quantity and selling price for every invoice line.";
+   return;
+  }
+  const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector('button[type="submit"]');
+  const body={customerId:v.customerId,discount:v.discount,taxRateBps:Number(v.taxRateBps),paid:v.paid,paymentMethod:v.paymentMethod,paymentReference:v.paymentReference,soldAt:v.soldAt,notes:v.notes,lines:saleLines};
+  b.disabled=true;st.textContent="Posting invoice and stock movements…";
+  try{const r=await api("admin/business/sales",{method:"POST",body:JSON.stringify(body)});await loadBusinessLists();navigate("pos");notify("Sale "+r.invoiceNumber+" posted and stock reduced.");}
+  catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}
+ });
+ root.querySelectorAll("[data-biz-collect]").forEach(b=>b.addEventListener("click",async()=>{
+  const amount=prompt("Payment amount in rupees:");if(amount===null||!amount.trim())return;
+  const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;
+  b.disabled=true;
+  try{await api("admin/business/sales/"+encodeURIComponent(b.dataset.bizCollect)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase()})});await loadBusinessLists();navigate("pos");notify("Payment collected and ledger updated.");}
+  catch(err){notify(err.message);b.disabled=false;}
+ }));
+}
+
+function renderExpenses(){
+ return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Expenses","Record shop operating expenses. Voided entries remain in the register and audit history.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Record an expense</h2></div><div class="panel-body"><form id="biz-expense-form" class="form-grid">'+
+ '<label class="field"><span>Category</span><select name="category"><option>Rent</option><option>Electricity</option><option>Staff payment</option><option>Transport</option><option>Maintenance</option><option>Packaging</option><option>Bank charges</option><option>Other</option></select></label>'+
+ '<label class="field"><span>Amount (₹) *</span><input name="amount" type="number" min="0.01" step="0.01" required></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Date</span><input name="date" type="date" value="'+indiaBusinessDateInput()+'"></label><label class="field span-two"><span>Description *</span><input name="description" required maxlength="300"></label><label class="field span-two"><span>Reference / receipt</span><input name="reference" maxlength="100"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save expense</button><span id="biz-expense-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Expense register</h2><small>'+state.expenses.length+' entries</small></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Expense</th><th>Mode</th><th>Reference</th><th>Amount</th><th></th></tr></thead><tbody>'+
+ (state.expenses.length?state.expenses.map(x=>'<tr><td>'+businessDate(x.occurred_at)+'</td><td><strong>'+esc(x.category)+'</strong><div class="table-sub">'+esc(x.description)+'</div></td><td>'+esc(nice(x.payment_method))+'</td><td>'+esc(x.reference||"—")+'</td><td>'+businessMoney(x.amount)+'</td><td>'+(x.status==="posted"?'<button class="action-btn danger" data-biz-void-expense="'+esc(x.id)+'" type="button">Void</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="6"><div class="blank-state">No expenses recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindExpenses(){
+ const f=$("#biz-expense-form"),st=$("#biz-expense-status");f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/expenses",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("expenses");notify("Expense recorded.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-void-expense]").forEach(b=>b.addEventListener("click",async()=>{const reason=prompt("Reason for voiding this expense:");if(reason===null||!reason.trim())return;b.disabled=true;try{await api("admin/business/expenses/"+encodeURIComponent(b.dataset.bizVoidExpense)+"/void",{method:"POST",body:JSON.stringify({reason:reason.trim()})});await loadBusinessLists();navigate("expenses");notify("Expense voided; history retained.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+
+
+function renderMetalStock(){
+ return pageHeader("BUSINESS OPERATIONS / METAL LEDGER","Fine-metal stock","Track shop-owned fine gold, silver, platinum and palladium by purity. Karigar issues and returns update these balances with a movement record.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Create a metal stock account</h2></div><div class="panel-body"><form id="biz-metal-form" class="form-grid">'+
+ '<label class="field"><span>Metal</span><select name="metalType"><option value="gold">Gold</option><option value="silver">Silver</option><option value="platinum">Platinum</option><option value="palladium">Palladium</option></select></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="1" max="1000" value="999" required></label>'+
+ '<label class="field"><span>Account label</span><input name="label" maxlength="100" placeholder="22K raw metal / workshop stock"></label>'+
+ '<label class="field"><span>Opening balance (g)</span><input name="openingWeight" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field span-two"><span>Opening note</span><input name="note" maxlength="300"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save metal account</button><span id="biz-metal-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Metal stock balances</h2><small>'+state.metalAccounts.length+' accounts</small></div><div class="table-wrap"><table><thead><tr><th>Metal / purity</th><th>Label</th><th>Balance</th><th>Controlled adjustment</th></tr></thead><tbody>'+
+ (state.metalAccounts.length?state.metalAccounts.map(x=>'<tr><td><strong>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</strong></td><td>'+esc(x.label||"—")+'</td><td><strong>'+Number(x.onHandGrams||0).toFixed(3)+' g</strong></td><td><form class="metal-adjust-form" data-metal-adjust="'+esc(x.id)+'"><select name="direction"><option value="in">Add</option><option value="out">Remove</option></select><input name="weight" type="number" min="0.001" step="0.001" required placeholder="grams"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Post</button></form></td></tr>').join(""):'<tr><td colspan="4"><div class="blank-state">No metal stock accounts. Create one above before assigning metal to a karigar.</div></td></tr>')+
+ '</tbody></table></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Recent metal movements</h2><small>Latest 300</small></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Account</th><th>Movement</th><th>Weight</th><th>Note</th></tr></thead><tbody>'+
+ (state.metalMovements.length?state.metalMovements.map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</td><td>'+esc(nice(x.movement_type))+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td><td>'+esc(x.note||"")+'</td></tr>').join(""):'<tr><td colspan="5">No metal movements recorded yet.</td></tr>')+'</tbody></table></div></section>';
+}
+function bindMetalStock(){
+ const f=$("#biz-metal-form"),st=$("#biz-metal-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/metal-stock",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadMetalData();navigate("metal-stock");notify("Metal stock account created.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-metal-adjust]").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/metal-stock/"+encodeURIComponent(f.dataset.metalAdjust)+"/adjust",{method:"POST",body:JSON.stringify(v)});await loadMetalData();navigate("metal-stock");notify("Metal adjustment recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+async function loadMetalData(){
+ const [accounts,movements]=await Promise.all([api("admin/business/metal-stock"),api("admin/business/metal-stock/movements")]);
+ state.metalAccounts=accounts.accounts||[];state.metalMovements=movements.movements||[];
+}
+function renderKarigars(){
+ return pageHeader("BUSINESS OPERATIONS / CRAFTSMANSHIP","Karigar directory","Register workshop partners and assign metal-controlled jobs from the fine-metal stock ledger.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register a karigar</h2></div><div class="panel-body"><form id="biz-karigar-form" class="form-grid">'+
+ '<label class="field"><span>Name *</span><input name="name" required maxlength="140"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field span-two"><span>Skill / specialization</span><input name="skill" maxlength="140" placeholder="Goldsmith, stone setting, polishing…"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save karigar</button><span id="biz-karigar-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Karigar register</h2><small>'+state.karigars.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Name</th><th>Mobile</th><th>Skill</th><th>Status</th></tr></thead><tbody>'+
+ (state.karigars.length?state.karigars.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.skill||"—")+'</td><td>'+businessStatus(x.status)+'</td></tr>').join(""):'<tr><td colspan="4">No karigars registered yet.</td></tr>')+'</tbody></table></div></section>';
+}
+function bindKarigars(){
+ const f=$("#biz-karigar-form"),st=$("#biz-karigar-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/karigars",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadKarigarData();navigate("karigars");notify("Karigar saved.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+}
+async function loadKarigarData(){
+ const [k,j]=await Promise.all([api("admin/business/karigars"),api("admin/business/karigar-jobs")]);
+ state.karigars=k.karigars||[];state.karigarJobs=j.jobs||[];
+}
+function renderJobs(){
+ return pageHeader("BUSINESS OPERATIONS / WORKSHOP","Karigar jobs","Issue fine metal from an account, record returned weight and reconcile the balance as returned metal plus wastage.")+
+ '<div class="notice warning">Metal issued is deducted from the selected fine-metal account. Only metal physically returned is added back. A job can be completed only when returned weight plus wastage exactly equals issued weight.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Assign a workshop job</h2></div><div class="panel-body"><form id="biz-job-form" class="form-grid">'+
+ '<label class="field"><span>Karigar *</span><select name="karigarId" required><option value="">Select karigar</option>'+state.karigars.filter(x=>x.status==="active").map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Metal account *</span><select name="metalAccountId" required><option value="">Select fine-metal balance</option>'+state.metalAccounts.map(x=>'<option value="'+esc(x.id)+'">'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt · '+Number(x.onHandGrams).toFixed(3)+' g</option>').join("")+'</select></label>'+
+ '<label class="field span-two"><span>Job description *</span><input name="description" required maxlength="500" placeholder="Design / manufacturing work"></label>'+
+ '<label class="field"><span>Metal to issue (g) *</span><input name="metalIssuedWeight" type="number" min="0.001" step="0.001" required></label>'+
+ '<label class="field"><span>Making charge (₹)</span><input name="makingCharge" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Due date</span><input name="dueDate" type="date"></label><label class="field"><span>Notes</span><input name="notes" maxlength="800"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(state.karigars.length&&state.metalAccounts.length?"":"disabled")+'>Assign job & issue metal</button><span id="biz-job-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Workshop job register</h2><small>'+state.karigarJobs.length+' jobs</small></div><div class="table-wrap"><table><thead><tr><th>Job</th><th>Karigar</th><th>Metal account</th><th>Issued</th><th>Returned</th><th>Wastage</th><th>Status / action</th></tr></thead><tbody>'+
+ (state.karigarJobs.length?state.karigarJobs.map(x=>'<tr><td><strong>'+esc(x.job_number)+'</strong><div class="table-sub">'+esc(x.description)+'</div></td><td>'+esc(x.karigar_name)+'</td><td>'+esc(nice(x.metal_type||""))+' · '+(x.purity_ppt||0)+' ppt</td><td>'+Number(x.metalIssuedGrams||0).toFixed(3)+' g</td><td>'+Number(x.metalReturnedGrams||0).toFixed(3)+' g</td><td>'+Number(x.wastageGrams||0).toFixed(3)+' g</td><td>'+businessStatus(x.status)+(x.status!=="completed"&&x.status!=="cancelled"?'<button type="button" class="action-btn" data-job-return="'+esc(x.id)+'">Record return</button>':"")+'</td></tr>').join(""):'<tr><td colspan="7">No workshop jobs recorded yet.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindJobs(){
+ const f=$("#biz-job-form"),st=$("#biz-job-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{const r=await api("admin/business/karigar-jobs",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadKarigarData();await loadMetalData();navigate("jobs");notify("Job "+r.jobNumber+" assigned and metal issued.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-job-return]").forEach(b=>b.addEventListener("click",async()=>{const returned=prompt("Metal physically returned (grams):");if(returned===null)return;const wastage=prompt("Total wastage (grams) to date:","0");if(wastage===null)return;const status=prompt("Status: in_progress, returned or completed","returned");if(status===null)return;b.disabled=true;
+ try{await api("admin/business/karigar-jobs/"+encodeURIComponent(b.dataset.jobReturn)+"/return",{method:"POST",body:JSON.stringify({returnedWeight:returned,wastageWeight:wastage,status:status.trim()})});await loadKarigarData();await loadMetalData();navigate("jobs");notify("Metal return recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+function renderRepairs(){
+ return pageHeader("BUSINESS OPERATIONS / SERVICE","Repair management","Register customer-owned jewellery received for service and track progress through delivery confirmation.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register a repair</h2></div><div class="panel-body"><form id="biz-repair-form" class="form-grid">'+
+ '<label class="field"><span>Link customer record</span><select name="customerId"><option value="">Enter customer details below</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.phone||"")+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Customer name *</span><input name="customerName" maxlength="120"></label><label class="field"><span>Customer mobile *</span><input name="customerPhone" type="tel" maxlength="24"></label>'+
+ '<label class="field span-two"><span>Jewellery / repair description *</span><textarea name="itemDescription" required maxlength="500" rows="2"></textarea></label>'+
+ '<label class="field"><span>Received weight (g)</span><input name="receivedWeight" type="number" min="0" step="0.001" value="0"></label><label class="field"><span>Repair charge (₹)</span><input name="repairCharge" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Expected delivery</span><input name="expectedDeliveryDate" type="date"></label><label class="field"><span>Private notes</span><input name="notes" maxlength="800"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Register repair</button><span id="biz-repair-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Repair register</h2><small>'+state.repairs.length+' jobs</small></div><div class="table-wrap"><table><thead><tr><th>Repair</th><th>Customer</th><th>Item</th><th>Received</th><th>Charge</th><th>Expected</th><th>Status</th><th></th></tr></thead><tbody>'+
+ (state.repairs.length?state.repairs.map(x=>'<tr><td><strong>'+esc(x.repair_number)+'</strong></td><td>'+esc(x.customer_name_snapshot)+'<div class="table-sub">'+esc(x.customer_phone_snapshot)+'</div></td><td>'+esc(x.item_description)+'</td><td>'+Number(x.receivedWeightGrams||0).toFixed(3)+' g</td><td>'+businessMoney(x.repairCharge)+'</td><td>'+businessDate(x.expected_delivery_date)+'</td><td>'+businessStatus(x.status)+'</td><td>'+(x.status!=="delivered"&&x.status!=="cancelled"?'<select data-repair-status="'+esc(x.id)+'"><option value="">Change…</option>'+["received","in_progress","ready","delivered","cancelled"].map(v=>'<option value="'+v+'">'+nice(v)+'</option>').join("")+'</select>':"")+'</td></tr>').join(""):'<tr><td colspan="8">No repair records yet.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindRepairs(){
+ const f=$("#biz-repair-form"),st=$("#biz-repair-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/repairs",{method:"POST",body:JSON.stringify(v)});const d=await api("admin/business/repairs");state.repairs=d.repairs||[];navigate("repairs");notify("Repair registered.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-repair-status]").forEach(sel=>sel.addEventListener("change",async()=>{if(!sel.value)return;const id=sel.dataset.repairStatus,before=sel.value;sel.disabled=true;try{await api("admin/business/repairs/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status:before})});const d=await api("admin/business/repairs");state.repairs=d.repairs||[];navigate("repairs");notify("Repair status updated.");}catch(err){notify(err.message);sel.disabled=false;sel.value="";}}));
+}
+
+
+
+async function loadExchanges(){
+ const [customers,accounts,exchanges]=await Promise.all([
+  api("admin/business/customers"),api("admin/business/metal-stock"),api("admin/business/exchanges")
+ ]);
+ state.customers=customers.customers||[];
+ state.metalAccounts=accounts.accounts||[];
+ state.exchanges=exchanges.exchanges||[];
+}
+function exchangeGramsToMg(value){
+ const raw=String(value??"0").trim();
+ if(!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw))return null;
+ const [whole,fraction=""]=raw.split(".");
+ return Number(whole)*1000+Number((fraction+"000").slice(0,3));
+}
+function exchangeRupeesToPaise(value){
+ const raw=String(value??"0").trim();
+ if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw))return null;
+ const [whole,fraction=""]=raw.split(".");
+ return Number(whole)*100+Number((fraction+"00").slice(0,2));
+}
+function renderExchanges(){
+ const accounts=state.metalAccounts||[];
+ return pageHeader("BUSINESS OPERATIONS / EXCHANGE","Old-gold exchange","Record customer-approved old jewellery valuation. The selected purity-specific fine-metal account receives the net metal weight, while the customer ledger receives the calculated exchange credit.")+
+ '<div class="notice warning">Confirm the customer’s consent, metal test and weight before saving. The calculated value is a valuation record, not a cash payment. Physical received weight is added to a purity-matched metal account.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">EXCHANGE RECEIPT</span><h2>Register old jewellery</h2><small>Valuation is calculated again on the server before posting.</small></div></div><div class="panel-body"><form id="biz-exchange-form" class="form-grid">'+
+ '<label class="field"><span>Customer *</span><select name="customerId" required><option value="">Select customer</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.phone||x.customerCode)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Fine-metal account *</span><select name="metalAccountId" id="biz-exchange-account" required><option value="">Select matching purity account</option>'+accounts.map(x=>'<option value="'+esc(x.id)+'" data-metal="'+esc(x.metal_type)+'" data-purity="'+esc(x.purity_ppt)+'">'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt · '+Number(x.onHandGrams||0).toFixed(3)+' g available</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Metal type</span><input name="metalType" id="biz-exchange-metal" readonly required></label><label class="field"><span>Purity (ppt)</span><input name="purityPpt" id="biz-exchange-purity" type="number" min="1" max="1000" readonly required></label>'+
+ '<label class="field"><span>Gross weight (g) *</span><input name="grossWeight" id="biz-exchange-gross" type="number" min="0.001" step="0.001" required></label>'+
+ '<label class="field"><span>Stone / non-metal weight (g)</span><input name="stoneWeight" id="biz-exchange-stone" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field"><span>Rate per gram (₹) *</span><input name="ratePerGram" id="biz-exchange-rate" type="number" min="0.01" step="0.01" required></label>'+
+ '<label class="field"><span>Deductions (₹)</span><input name="deductions" id="biz-exchange-deductions" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field span-two"><span>Item description / testing details *</span><textarea name="itemDescription" rows="2" maxlength="400" required placeholder="Old gold chain, testing result, visible condition…"></textarea></label>'+
+ '<div class="exchange-preview span-two" id="biz-exchange-preview" aria-live="polite"><span>Valuation preview</span><strong>Enter weight, purity-matched account and rate</strong><small>Server-side calculation is authoritative.</small></div>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="800"></textarea></label>'+
+ '<label class="checkbox-field span-two"><input type="checkbox" name="customerApproved" required><span>Customer approval confirmed for this exchange valuation and metal receipt.</span></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(state.customers.length&&accounts.length?"":"disabled")+'>Confirm exchange & update records</button><span id="biz-exchange-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">EXCHANGE REGISTER</span><h2>Recent exchange receipts</h2></div><small>'+state.exchanges.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Customer</th><th>Metal / purity</th><th>Net weight</th><th>Fine weight</th><th>Rate / g</th><th>Final credit</th><th>Date</th></tr></thead><tbody>'+
+ (state.exchanges.length?state.exchanges.map(x=>'<tr><td><strong>'+esc(x.exchange_number)+'</strong><div class="table-sub">'+esc(x.item_description)+'</div></td><td>'+esc(x.customer_name_snapshot)+'</td><td>'+esc(nice(x.metal_type))+' · '+x.purity_ppt+' ppt</td><td>'+Number(x.netWeightGrams||0).toFixed(3)+' g</td><td>'+Number(x.fineWeightGrams||0).toFixed(3)+' g</td><td>'+businessMoney(x.ratePerGram)+'</td><td><strong>'+businessMoney(x.finalValue)+'</strong></td><td>'+businessDate(x.created_at)+'</td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No exchange receipts recorded.</div></td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindExchanges(){
+ const form=$("#biz-exchange-form"),status=$("#biz-exchange-status"),account=$("#biz-exchange-account");
+ const fields=["#biz-exchange-gross","#biz-exchange-stone","#biz-exchange-rate","#biz-exchange-deductions","#biz-exchange-purity"];
+ const preview=$("#biz-exchange-preview");
+ const updateAccount=()=>{
+  const option=account.selectedOptions[0];
+  $("#biz-exchange-metal").value=option?.dataset.metal||"";
+  $("#biz-exchange-purity").value=option?.dataset.purity||"";
+  updatePreview();
+ };
+ const updatePreview=()=>{
+  const gross=exchangeGramsToMg($("#biz-exchange-gross").value),stone=exchangeGramsToMg($("#biz-exchange-stone").value),rate=exchangeRupeesToPaise($("#biz-exchange-rate").value),deductions=exchangeRupeesToPaise($("#biz-exchange-deductions").value),purity=Number($("#biz-exchange-purity").value||0);
+  if(gross===null||stone===null||rate===null||deductions===null||!purity||stone>gross||gross<=0||rate<=0){
+   preview.innerHTML='<span>Valuation preview</span><strong>Enter valid weight, purity and rate</strong><small>Gross weight must be positive and stone weight cannot exceed gross weight.</small>';return;
+  }
+  const net=gross-stone,fine=Math.round(net*purity/1000),grossValue=Math.round(fine*rate/1000),finalValue=grossValue-deductions;
+  preview.innerHTML='<span>Estimated exchange value</span><strong>'+businessMoney(finalValue/100)+'</strong><small>Net weight '+(net/1000).toFixed(3)+' g · Fine weight '+(fine/1000).toFixed(3)+' g · Gross value '+businessMoney(grossValue/100)+' − deductions '+businessMoney(deductions/100)+'. Server recalculates before saving.</small>';
+ };
+ account.addEventListener("change",updateAccount);
+ fields.forEach(selector=>$(selector)?.addEventListener("input",updatePreview));
+ updatePreview();
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');
+  if(!values.customerApproved){status.textContent="Customer approval is required.";return;}
+  button.disabled=true;button.textContent="Recording exchange…";
+  try{
+   const result=await api("admin/business/exchanges",{method:"POST",body:JSON.stringify({...values,purityPpt:Number(values.purityPpt)})});
+   await loadExchanges();await loadMetalData();await loadBusinessLists();
+   navigate("exchanges");notify("Exchange "+result.exchangeNumber+" recorded. Metal and customer ledger updated.");
+  }catch(error){status.textContent=error.message;notify(error.message);}
+  finally{if(button.isConnected){button.disabled=false;button.textContent="Confirm exchange & update records";}}
+ });
+}
+async function loadPaymentAccounts(){state.paymentAccounts=await api("admin/business/accounts");}
+function renderAccounts(){
+ const data=state.paymentAccounts||{accounts:[],outstandingReceivables:0,outstandingPayables:0};
+ const configured=(data.accounts||[]).filter(x=>x.openingConfigured).length;
+ return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Accounts & cash balances","Track payment-channel movement from an explicit opening balance plus recorded customer receipts, supplier payments and posted expenses.")+
+ '<div class="notice warning">This is an operational cash-movement summary, not a complete statutory accounting ledger or profit calculation. Configure a verified opening balance and effective date for each payment channel. Unconfigured balances are not reliable cash-on-hand figures.</div>'+
+ '<div class="business-overview-grid"><article><span>Outstanding customer receivables</span><strong>'+businessMoney(data.outstandingReceivables)+'</strong></article><article><span>Outstanding supplier payables</span><strong>'+businessMoney(data.outstandingPayables)+'</strong></article><article><span>Customer advance / exchange credits</span><strong>'+businessMoney(data.customerAdvanceCredits)+'</strong></article><article><span>Opening balances configured</span><strong>'+configured+' / '+(data.accounts||[]).length+'</strong></article><article><span>Channels requiring setup</span><strong>'+(data.accounts||[]).length-configured+'</strong></article></div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">OPENING BALANCE CONTROL</span><h2>Set payment channel opening balance</h2><small>Use a verified physical / statement balance on the effective date.</small></div></div><div class="panel-body"><form id="biz-account-opening-form" class="form-grid">'+
+ '<label class="field"><span>Payment channel *</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Account / drawer label</span><input name="accountLabel" maxlength="100" placeholder="Main cash drawer / UPI account"></label>'+
+ '<label class="field"><span>Opening balance (₹) *</span><input name="openingBalance" type="number" min="0" step="0.01" value="0" required></label>'+
+ '<label class="field"><span>Effective from *</span><input name="effectiveFrom" type="date" value="'+indiaBusinessDateInput()+'" required></label>'+
+ '<label class="field span-two"><span>Verification note</span><textarea name="notes" rows="2" maxlength="500" placeholder="Cash counted / bank statement reference"></textarea></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save opening balance</button><span id="biz-account-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">PAYMENT CHANNEL SUMMARY</span><h2>Current channel balances</h2></div></div><div class="table-wrap"><table><thead><tr><th>Channel</th><th>Opening balance</th><th>Receipts</th><th>Supplier payments</th><th>Expenses</th><th>Calculated balance</th><th>Setup</th></tr></thead><tbody>'+
+ (data.accounts||[]).map(x=>'<tr><td><strong>'+esc(nice(x.method))+'</strong><div class="table-sub">'+esc(x.accountLabel||"")+'</div></td><td>'+businessMoney(x.openingBalance)+'</td><td>'+businessMoney(x.receipts)+'</td><td>'+businessMoney(x.supplierPayments)+'</td><td>'+businessMoney(x.expenses)+'</td><td><strong>'+(x.openingConfigured?businessMoney(x.closingBalance):"Not established")+'</strong></td><td>'+businessStatus(x.openingConfigured?"configured":"opening_required")+'</td></tr>').join("")+
+ '</tbody></table></div><div class="panel-body subtle">Computed balance = configured opening balance + sales payments − supplier payments − posted expenses, from the effective date onward. Other deposits, withdrawals, transfers and cash adjustments are not yet included.</div></section>';
+}
+function bindAccounts(){
+ const form=$("#biz-account-opening-form"),status=$("#biz-account-status");
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const values=Object.fromEntries(new FormData(form).entries()),button=form.querySelector('button[type="submit"]');
+  if(!confirm("Save or replace this payment channel's opening balance and effective date? This changes the calculated balance shown in reports."))return;
+  button.disabled=true;
+  try{await api("admin/business/accounts/opening",{method:"POST",body:JSON.stringify(values)});await loadPaymentAccounts();navigate("accounts");notify("Opening balance saved and audit logged.");}
+  catch(error){status.textContent=error.message;notify(error.message);}
+  finally{if(button.isConnected)button.disabled=false;}
+ });
+}
+
+async function loadBusinessReports(from,to){
+ const query=new URLSearchParams({from,to});
+ state.businessReports=await api("admin/business/reports?"+query.toString());
+}
+function renderBusinessReports(){
+ const data=state.businessReports||{sales:{},purchases:{},expenses:{},exchanges:{},metalMovements:[],currentStock:[]};
+ const moneyValue=value=>businessMoney(value||0);
+ return pageHeader("BUSINESS & INSIGHTS / REPORTS","Business reports","Date-filtered sales, purchases, expenses, fine-metal movements and current inventory. Totals use posted transactions only.")+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">REPORT FILTER</span><h2>Choose report period</h2></div><button type="button" class="action-btn" id="biz-report-export">Export CSV</button></div><div class="panel-body"><form id="biz-report-filter" class="form-grid">'+
+ '<label class="field"><span>From</span><input name="from" type="date" required value="'+esc(data.from||new Date().toISOString().slice(0,8)+"01")+'"></label>'+
+ '<label class="field"><span>To</span><input name="to" type="date" required value="'+esc(data.to||indiaBusinessDateInput())+'"></label>'+
+ '<div class="form-actions span-two"><button type="submit" class="primary-btn">Apply report filter</button><span id="biz-report-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<div class="business-overview-grid">'+
+ '<article><span>Sales</span><strong>'+moneyValue(data.sales.total)+'</strong><small>'+Number(data.sales.count||0)+' invoices</small></article>'+
+ '<article><span>Purchases</span><strong>'+moneyValue(data.purchases.total)+'</strong><small>'+Number(data.purchases.count||0)+' receipts</small></article>'+
+ '<article><span>Expenses</span><strong>'+moneyValue(data.expenses.total)+'</strong><small>'+Number(data.expenses.count||0)+' entries</small></article>'+
+ '<article><span>Old-gold exchange credits</span><strong>'+moneyValue(data.exchanges.total)+'</strong><small>'+Number(data.exchanges.count||0)+' exchange receipts · '+Number(data.exchanges.netWeightGrams||0).toFixed(3)+' g net metal</small></article>'+
+ '<article><span>Sales less purchases & expenses</span><strong>'+moneyValue(Number(data.sales.total||0)-Number(data.purchases.total||0)-Number(data.expenses.total||0))+'</strong><small>Cash-flow comparison, not accounting profit</small></article></div>'+
+ '<section class="panel"><div class="panel-head"><h2>Daily sales</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Invoices</th><th>Sales</th><th>Paid</th></tr></thead><tbody>'+
+ ((data.sales.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td><td>'+moneyValue(x.paid)+'</td></tr>').join("")||'<tr><td colspan="4">No sales in this period.</td></tr>')+
+ '</tbody></table></div></section>'+
+ '<div class="grid-two"><section class="panel"><div class="panel-head"><h2>Purchases</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Receipts</th><th>Total</th><th>Paid</th></tr></thead><tbody>'+
+ ((data.purchases.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td><td>'+moneyValue(x.paid)+'</td></tr>').join("")||'<tr><td colspan="4">No purchases.</td></tr>')+
+ '</tbody></table></div></section><section class="panel"><div class="panel-head"><h2>Expenses</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Entries</th><th>Total</th></tr></thead><tbody>'+
+ ((data.expenses.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td></tr>').join("")||'<tr><td colspan="3">No expenses.</td></tr>')+
+ '</tbody></table></div></section></div>'+
+ '<section class="panel"><div class="panel-head"><h2>Fine-metal movement totals</h2></div><div class="table-wrap"><table><thead><tr><th>Metal</th><th>Purity</th><th>Net movement</th></tr></thead><tbody>'+
+ ((data.metalMovements||[]).map(x=>'<tr><td>'+esc(nice(x.metal_type))+'</td><td>'+x.purity_ppt+' ppt</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td></tr>').join("")||'<tr><td colspan="3">No fine-metal movements in this period.</td></tr>')+
+ '</tbody></table></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Current inventory snapshot</h2></div><div class="table-wrap"><table><thead><tr><th>Metal</th><th>Pieces</th><th>Weight</th></tr></thead><tbody>'+
+ ((data.currentStock||[]).map(x=>'<tr><td>'+esc(nice(x.metal_type))+'</td><td>'+Number(x.pieces||0)+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td></tr>').join("")||'<tr><td colspan="3">No inventory items.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindBusinessReports(){
+ const f=$("#biz-report-filter"),status=$("#biz-report-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await loadBusinessReports(v.from,v.to);navigate("business-reports");}catch(err){status.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ $("#biz-report-export")?.addEventListener("click",()=>{
+  const d=state.businessReports;if(!d)return;
+  const rows=[["Type","Date","Count","Total INR","Paid INR"]];
+  for(const x of d.sales.byDay||[])rows.push(["Sales",x.day,x.count,x.total,x.paid]);
+  for(const x of d.purchases.byDay||[])rows.push(["Purchases",x.day,x.count,x.total,x.paid]);
+  for(const x of d.expenses.byDay||[])rows.push(["Expenses",x.day,x.count,x.total,""]);
+  for(const x of d.exchanges.byDay||[])rows.push(["Old gold exchange",x.day,x.count,x.total,""]);
+  const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const link=document.createElement("a");link.href=url;link.download="sri-hash-business-report-"+d.from+"-to-"+d.to+".csv";document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+ });
+}
+
 async function renderPage() {
   const title=NAV.find(item=>item[0]===state.page)?.[1]||"Overview";
   $("#current-page-title").textContent=title;
   const content=$("#page-content");
   try {
-    if(state.page==="dashboard") content.innerHTML=renderDashboard();
+    if(state.page==="dashboard") {
+      content.innerHTML=renderDashboard()+
+        '<section class="panel business-overview-panel"><div class="panel-head"><div><span class="dashboard-kicker">OWNER WORKSPACE 2.0</span><h2>Daily business operations</h2><small>Live totals from posted sales, purchases, stock and expenses.</small></div><button class="action-btn" type="button" id="refresh-business-overview">Refresh</button></div><div class="panel-body" id="business-overview-content"><div class="blank-state">Loading operational figures…</div></div></section>';
+      const refreshOverview=async()=>{
+        const host=$("#business-overview-content");if(!host)return;
+        try{
+          const data=await api("admin/business/overview");
+          const cards=[
+            ["Today’s sales",data.salesToday],["Today’s purchases",data.purchasesToday],
+            ["Sales this month",data.salesMonth],["Outstanding receivables",data.outstandingReceivables],
+            ["Month expenses",data.expensesMonth]
+          ];
+          host.innerHTML='<div class="business-overview-grid">'+cards.map(([label,value])=>'<article><span>'+esc(label)+'</span><strong>'+new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0)+'</strong></article>').join("")+
+            '<article><span>Active customers</span><strong>'+Number(data.activeCustomers||0).toLocaleString("en-IN")+'</strong></article><article><span>Active suppliers</span><strong>'+Number(data.activeSuppliers||0).toLocaleString("en-IN")+'</strong></article><article><span>Inventory pieces</span><strong>'+Number(data.stockPieces||0).toLocaleString("en-IN")+'</strong></article><article><span>Pending repairs / karigar jobs</span><strong>'+Number(data.pendingRepairs||0)+' / '+Number(data.pendingKarigarJobs||0)+'</strong></article></div>'+
+            '<div class="business-metal-summary">'+(data.stockByMetal||[]).map(item=>'<span>'+esc(nice(item.metalType))+': <strong>'+Number(item.weightGrams||0).toFixed(3)+' g</strong> · '+Number(item.pieces||0)+' pcs</span>').join("")+'</div>';
+        }catch(error){host.innerHTML='<div class="notice warning">Operational summary is not available yet. Check whether migration 0013 has been applied. '+esc(error.message)+'</div>';}
+      };
+      $("#refresh-business-overview")?.addEventListener("click",refreshOverview);
+      await refreshOverview();
+    }
+    if(state.page==="customers") { await loadBusinessLists();content.innerHTML=renderCustomers();bindCustomers(); }
+    if(state.page==="suppliers") { await loadBusinessLists();content.innerHTML=renderSuppliers();bindSuppliers(); }
+    if(state.page==="inventory") { const d=await api("admin/business/inventory");state.inventory=d.items||[];content.innerHTML=renderInventory();bindInventory(); }
+    if(state.page==="purchases") { const [s,p]=await Promise.all([api("admin/business/suppliers"),api("admin/business/purchases")]);state.suppliers=s.suppliers||[];state.purchases=p.purchases||[];content.innerHTML=renderPurchases();bindPurchases(); }
+    if(state.page==="pos") { const [c,i,v]=await Promise.all([api("admin/business/customers"),api("admin/business/inventory"),api("admin/business/sales")]);state.customers=c.customers||[];state.inventory=i.items||[];state.sales=v.sales||[];content.innerHTML=renderPos();bindPos(); }
+    if(state.page==="expenses") { const d=await api("admin/business/expenses");state.expenses=d.expenses||[];content.innerHTML=renderExpenses();bindExpenses(); }
+    if(state.page==="metal-stock") { await loadMetalData();content.innerHTML=renderMetalStock();bindMetalStock(); }
+    if(state.page==="karigars") { const d=await api("admin/business/karigars");state.karigars=d.karigars||[];content.innerHTML=renderKarigars();bindKarigars(); }
+    if(state.page==="jobs") { await Promise.all([loadKarigarData(),loadMetalData()]);content.innerHTML=renderJobs();bindJobs(); }
+    if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
+    if(state.page==="exchanges") { await loadExchanges();content.innerHTML=renderExchanges();bindExchanges(); }
+    if(state.page==="accounts") { await loadPaymentAccounts();content.innerHTML=renderAccounts();bindAccounts(); }
+    if(state.page==="business-reports") { const now=indiaBusinessDateInput(),from=state.businessReports?.from||now.slice(0,8)+"01",to=state.businessReports?.to||now;await loadBusinessReports(from,to);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
@@ -1024,7 +1567,7 @@ async function renderPage() {
           $("#gold-save-status")?.setAttribute("hidden","");
           $(".gold-history-panel")?.setAttribute("hidden","");
           $("#gold-bill-preview")?.setAttribute("hidden","");
-          form.addEventListener("submit", event => {
+          form?.addEventListener("submit", event => {
             event.preventDefault();
             event.stopImmediatePropagation();
           }, true);
@@ -1050,8 +1593,9 @@ async function renderPage() {
     content.querySelectorAll("[data-open-page]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.openPage)));
   } catch(error) {
     content.innerHTML=`<div class="notice warning">${esc(error.message)}</div><button class="secondary-btn" id="retry-page">Try again</button>`;
-    $("#retry-page").addEventListener("click",renderPage);
+    content.querySelector("#retry-page")?.addEventListener("click",renderPage);
   }
+  applyAdminLanguage();
 }
 async function logout() {
   try { await api("admin/logout",{method:"POST",body:"{}"}); } catch {}

@@ -499,6 +499,7 @@
   }
   function bind(options={}) {
     const form=$("#gold-bill-form");
+    if(!form)return;
     const billMode=options.mode==="bills";
     form.dataset.billMode=billMode?"true":"false";
     form.addEventListener("input",preview);form.addEventListener("change",preview);
@@ -553,13 +554,13 @@
         renderBillPhotoPreviews();
       }
     }
-    form.elements.gstEnabled.addEventListener("change",()=>{setTaxState();preview();});
-    $("#gold-purity-mode").addEventListener("change",()=>{
+    form.elements.gstEnabled?.addEventListener("change",()=>{setTaxState();preview();});
+    $("#gold-purity-mode")?.addEventListener("change",()=>{
       const field=$("#gold-purity-value");
       field.value=form.elements.purityMode.value==="touch"?"91.6":form.elements.purityMode.value==="karat"?"22":(form.elements.metalType.value==="gold"?"916":form.elements.metalType.value==="silver"?"999":"950");
       preview();
     });
-    $("#gold-reset").addEventListener("click",()=>setTimeout(()=>{configureMetalFields(form,false);setTaxState();preview();},0));
+    $("#gold-reset")?.addEventListener("click",()=>setTimeout(()=>{configureMetalFields(form,false);setTaxState();preview();},0));
     if(billMode) {
       form.addEventListener("submit",saveBill);
       $("#gold-refresh")?.addEventListener("click",loadBills);

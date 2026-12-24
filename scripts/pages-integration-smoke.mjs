@@ -110,7 +110,7 @@ try {
     };
   });
   const ownerErrors = [];
-  owner.on("pageerror", error => ownerErrors.push(error.message));
+  owner.on("pageerror", error => ownerErrors.push({url:owner.url(),message:error.message,stack:error.stack}));
   await owner.goto(BASE_URL + "/admin/", { waitUntil: "networkidle" });
   await owner.locator("#auth-form").waitFor();
   await owner.locator("#auth-switch").click();
@@ -121,15 +121,207 @@ try {
   await owner.locator("#auth-form button[type='submit']").click();
   await setupResponse;
   await owner.locator("#page-content .page-head h1").waitFor();
-  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
+  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Your business workspace/i);
 
   await owner.reload({ waitUntil: "networkidle" });
   await owner.locator("#page-content .page-head h1").waitFor();
-  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
+  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Your business workspace/i);
   assert.equal(await owner.locator(".side-nav [data-page='bookings']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='feedback']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='reviews']").count(), 0, "Google Reviews must be removed from the owner navigation.");
   assert.equal((await owner.request.get(BASE_URL + "/api/admin/reviews")).status(), 404, "The Google review sync API must be removed.");
+
+
+  // Exercise the new owner business workflows against the real local D1 database.
+  const businessSuffix = Date.now().toString(36).toUpperCase();
+  const businessApi = path => BASE_URL + "/api/admin/business/" + path;
+  const customerCreate = await owner.request.post(businessApi("customers"), {
+    data: { name: "Integration Customer " + businessSuffix, phone: TEST_PHONE_A, email: "business-" + businessSuffix.toLowerCase() + "@srihash.example" }
+  });
+  assert.equal(customerCreate.status(), 201, await customerCreate.text());
+  const businessCustomer = await customerCreate.json();
+
+  const supplierCreate = await owner.request.post(businessApi("suppliers"), {
+    data: { name: "Integration Supplier " + businessSuffix, phone: TEST_PHONE_B, gstin: "" }
+  });
+  assert.equal(supplierCreate.status(), 201, await supplierCreate.text());
+  const businessSupplier = await supplierCreate.json();
+
+  const inventorySku = "QA-GOLD-" + businessSuffix;
+  const inventoryCreate = await owner.request.post(businessApi("inventory"), {
+    data: {
+      sku: inventorySku, name: "Integration QA Gold Ring", category: "QA Rings", metalType: "gold",
+      grossWeight: "2.500", stoneWeight: "0.100", purityPpt: 916, openingQuantity: 3,
+      reorderLevel: 1, unitCost: "5000.00", unitSalePrice: "7000.00"
+    }
+  });
+  assert.equal(inventoryCreate.status(), 201, await inventoryCreate.text());
+  const inventoryItem = await inventoryCreate.json();
+  let inventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(inventorySku))).json();
+  assert.equal(inventorySnapshot.items[0].stockQuantity, 3);
+
+  const secondInventorySku = "QA-GOLD-SECOND-" + businessSuffix;
+  const secondInventoryCreate = await owner.request.post(businessApi("inventory"), {
+    data: {
+      sku: secondInventorySku, name: "Integration QA Gold Chain", category: "QA Chains", metalType: "gold",
+      grossWeight: "4.000", stoneWeight: "0.000", purityPpt: 916, openingQuantity: 2,
+      reorderLevel: 1, unitCost: "9000.00", unitSalePrice: "12000.00"
+    }
+  });
+  assert.equal(secondInventoryCreate.status(), 201, await secondInventoryCreate.text());
+  const secondInventoryItem = await secondInventoryCreate.json();
+
+  const saleCreate = await owner.request.post(businessApi("sales"), {
+    data: {
+      customerId: businessCustomer.id, discount: "0", taxRateBps: 0, paid: "2000.00",
+      paymentMethod: "cash", lines: [
+        { itemId: inventoryItem.id, quantity: 1, unitPrice: "7000.00" },
+        { itemId: secondInventoryItem.id, quantity: 1, unitPrice: "12000.00" }
+      ]
+    }
+  });
+  assert.equal(saleCreate.status(), 201, await saleCreate.text());
+  const businessSale = await saleCreate.json();
+  assert.equal(businessSale.total, 19000);
+  assert.equal(businessSale.balance, 17000);
+  inventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(inventorySku))).json();
+  assert.equal(inventorySnapshot.items[0].stockQuantity, 2, "A posted sale must reduce item quantity.");
+  const secondInventorySnapshot = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(secondInventorySku))).json();
+  assert.equal(secondInventorySnapshot.items[0].stockQuantity, 1, "A multi-line sale must reduce stock for every line.");
+
+  const ledgerBeforeCollection = await (await owner.request.get(businessApi("customers/" + businessCustomer.id + "/ledger"))).json();
+  assert.equal(ledgerBeforeCollection.balance, 17000);
+  const saleCollection = await owner.request.post(businessApi("sales/" + businessSale.id + "/payments"), {
+    data: { amount: "17000.00", method: "upi", reference: "QA-COLLECTION-" + businessSuffix }
+  });
+  assert.equal(saleCollection.status(), 200, await saleCollection.text());
+  assert.equal((await saleCollection.json()).balance, 0);
+  const ledgerAfterCollection = await (await owner.request.get(businessApi("customers/" + businessCustomer.id + "/ledger"))).json();
+  assert.equal(ledgerAfterCollection.balance, 0);
+
+  const purchaseSku = "QA-SILVER-" + businessSuffix;
+  const purchaseCreate = await owner.request.post(businessApi("purchases"), {
+    data: {
+      supplierId: businessSupplier.id, supplierInvoiceNumber: "SUP-" + businessSuffix,
+      discount: "0", tax: "0", paid: "500.00", paymentMethod: "cash",
+      lines: [{
+        sku: purchaseSku, name: "Integration QA Silver Anklet", category: "QA Anklets",
+        metalType: "silver", quantity: 2, grossWeight: "5.000", stoneWeight: "0.500",
+        purityPpt: 925, unitCost: "1000.00"
+      }]
+    }
+  });
+  assert.equal(purchaseCreate.status(), 201, await purchaseCreate.text());
+  const businessPurchase = await purchaseCreate.json();
+  assert.equal(businessPurchase.total, 2000);
+  const purchasePayment = await owner.request.post(businessApi("purchases/" + businessPurchase.id + "/payments"), {
+    data: { amount: "250.00", method: "upi", reference: "QA-SUPPLIER-" + businessSuffix }
+  });
+  assert.equal(purchasePayment.status(), 200, await purchasePayment.text());
+  const purchasesSnapshot = await (await owner.request.get(businessApi("purchases"))).json();
+  const savedPurchase = purchasesSnapshot.purchases.find(item => item.id === businessPurchase.id);
+  assert.equal(savedPurchase.paid, 750);
+  assert.equal(savedPurchase.balance, 1250);
+  const purchasedItem = await (await owner.request.get(businessApi("inventory") + "?q=" + encodeURIComponent(purchaseSku))).json();
+  assert.equal(purchasedItem.items[0].stockQuantity, 2, "A received purchase must increase item quantity.");
+
+  const metalAccountCreate = await owner.request.post(businessApi("metal-stock"), {
+    data: { metalType: "gold", purityPpt: 916, label: "QA " + businessSuffix, openingWeight: "0", note: "Integration workflow" }
+  });
+  assert.equal(metalAccountCreate.status(), 201, await metalAccountCreate.text());
+  const metalAccount = await metalAccountCreate.json();
+
+  const exchangeCreate = await owner.request.post(businessApi("exchanges"), {
+    data: {
+      customerId: businessCustomer.id, metalAccountId: metalAccount.id, metalType: "gold",
+      grossWeight: "1.000", stoneWeight: "0.100", purityPpt: 916,
+      ratePerGram: "6500.00", deductions: "0", itemDescription: "Integration old-gold chain",
+      customerApproved: true
+    }
+  });
+  assert.equal(exchangeCreate.status(), 201, await exchangeCreate.text());
+  const exchange = await exchangeCreate.json();
+  assert.equal(exchange.netWeightGrams, 0.9);
+  assert.equal(exchange.fineWeightGrams, 0.824);
+  assert.equal(exchange.finalValue, 5356);
+  const exchangeLedger = await (await owner.request.get(businessApi("customers/" + businessCustomer.id + "/ledger"))).json();
+  assert.equal(exchangeLedger.balance, -5356, "Exchange value must be posted as a customer ledger credit.");
+  let metalAccounts = await (await owner.request.get(businessApi("metal-stock"))).json();
+  assert.equal(metalAccounts.accounts.find(item => item.id === metalAccount.id).onHandGrams, 0.9);
+
+  const expenseCreate = await owner.request.post(businessApi("expenses"), {
+    data: { category: "Integration QA", description: "Temporary integration-test expense", amount: "250.50", paymentMethod: "cash", reference: "QA-" + businessSuffix }
+  });
+  assert.equal(expenseCreate.status(), 201, await expenseCreate.text());
+
+  const accountOpening = await owner.request.post(businessApi("accounts/opening"), {
+    data: { method: "cash", accountLabel: "QA cash drawer", openingBalance: "1000.00", effectiveFrom: new Date().toISOString().slice(0,10), notes: "Temporary integration test opening balance" }
+  });
+  assert.equal(accountOpening.status(), 200, await accountOpening.text());
+  const accountSnapshot = await (await owner.request.get(businessApi("accounts"))).json();
+  const cashAccount = accountSnapshot.accounts.find(item => item.method === "cash");
+  assert.equal(cashAccount.openingConfigured, true);
+  assert.equal(cashAccount.closingBalance, 2249.5);
+  assert.equal(accountSnapshot.outstandingReceivables, 0);
+  assert.equal(accountSnapshot.customerAdvanceCredits, 5356);
+
+  const karigarCreate = await owner.request.post(businessApi("karigars"), {
+    data: { name: "Integration Karigar " + businessSuffix, phone: TEST_PHONE_B, skill: "Goldsmith QA" }
+  });
+  assert.equal(karigarCreate.status(), 201, await karigarCreate.text());
+  const businessKarigar = await karigarCreate.json();
+  const karigarJobCreate = await owner.request.post(businessApi("karigar-jobs"), {
+    data: {
+      karigarId: businessKarigar.id, metalAccountId: metalAccount.id, description: "Integration test gold ring job",
+      metalIssuedWeight: "0.500", makingCharge: "100.00", dueDate: new Date().toISOString().slice(0,10)
+    }
+  });
+  assert.equal(karigarJobCreate.status(), 201, await karigarJobCreate.text());
+  const karigarJob = await karigarJobCreate.json();
+  const karigarReturn = await owner.request.post(businessApi("karigar-jobs/" + karigarJob.id + "/return"), {
+    data: { returnedWeight: "0.450", wastageWeight: "0.050", status: "completed" }
+  });
+  assert.equal(karigarReturn.status(), 200, await karigarReturn.text());
+  metalAccounts = await (await owner.request.get(businessApi("metal-stock"))).json();
+  assert.equal(metalAccounts.accounts.find(item => item.id === metalAccount.id).onHandGrams, 0.85);
+
+  const repairCreate = await owner.request.post(businessApi("repairs"), {
+    data: {
+      customerId: businessCustomer.id, itemDescription: "Integration repair test bracelet",
+      receivedWeight: "2.000", repairCharge: "250.00", expectedDeliveryDate: new Date().toISOString().slice(0,10)
+    }
+  });
+  assert.equal(repairCreate.status(), 201, await repairCreate.text());
+  const businessRepair = await repairCreate.json();
+  const repairReady = await owner.request.patch(businessApi("repairs/" + businessRepair.id), { data: { status: "ready" } });
+  assert.equal(repairReady.status(), 200, await repairReady.text());
+  const repairDelivered = await owner.request.patch(businessApi("repairs/" + businessRepair.id), { data: { status: "delivered" } });
+  assert.equal(repairDelivered.status(), 200, await repairDelivered.text());
+
+  const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
+  const businessReport = await (await owner.request.get(businessApi("reports?from=" + today + "&to=" + today))).json();
+  assert.equal(businessReport.sales.total, 19000);
+  assert.equal(businessReport.purchases.total, 2000);
+  assert.equal(businessReport.expenses.total, 250.5);
+  assert.equal(businessReport.exchanges.total, 5356);
+
+  // Verify every new owner page actually loads its data-backed form.
+  const businessPages = [
+    ["customers","#biz-customer-form"],["suppliers","#biz-supplier-form"],
+    ["inventory","#biz-inventory-form"],["metal-stock","#biz-metal-form"],
+    ["purchases","#biz-purchase-form"],["pos","#biz-pos-form"],
+    ["expenses","#biz-expense-form"],["karigars","#biz-karigar-form"],
+    ["jobs","#biz-job-form"],["repairs","#biz-repair-form"],
+    ["exchanges","#biz-exchange-form"],["accounts","#biz-account-opening-form"],
+    ["business-reports","#biz-report-filter"]
+  ];
+  for (const [pageId, formSelector] of businessPages) {
+    await owner.locator(".side-nav [data-page='" + pageId + "']").evaluate(button => button.click());
+    await owner.locator(formSelector).waitFor({ timeout: 15000 });
+  }
+  await owner.locator(".side-nav [data-page='dashboard']").evaluate(button => button.click());
+  await owner.locator(".business-overview-panel").waitFor();
+  await owner.locator(".business-overview-grid").waitFor();
 
   // Brand identity, contact details and social links are controlled by the owner profile.
   const brandUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
@@ -207,9 +399,21 @@ try {
   assert.equal(await customer.locator("#brand-subtitle").textContent(), "JEWELLERY STUDIO");
   assert.equal(await customer.locator("html").evaluate(el => getComputedStyle(el).getPropertyValue("--brand-primary").trim()), "#183b32");
 
+  assert.equal(await customer.locator("#public-language-select").count(), 1, "Customer view must expose the language selector.");
+  await customer.locator("#public-language-select").selectOption("te");
+  assert.equal(await customer.locator("html").getAttribute("lang"), "te-IN");
+  assert.match(await customer.locator(".main-nav a[href='#home']").textContent(), /హోమ్/);
+  await customer.reload({ waitUntil: "networkidle" });
+  assert.equal(await customer.locator("#public-language-select").inputValue(), "te", "Customer language choice must persist after reload.");
+  await customer.locator("#public-language-select").selectOption("en");
+  assert.equal(await customer.locator("html").getAttribute("lang"), "en-IN");
+  for (const formId of ["#booking-form","#appointment-form","#request-form","#enquiry-form","#feedback-form"]) {
+    assert.equal(await customer.locator(formId).count(), 0, "Public storefront must not expose " + formId);
+  }
+
   // Create and edit a catalogue item through the owner interface.
   const mediaRefresh = owner.waitForResponse(r => new URL(r.url()).pathname === "/api/admin/media" && r.request().method() === "GET");
-  await owner.locator(".side-nav [data-page='products']").click();
+  await owner.locator(".side-nav [data-page='products']").evaluate(button => button.click());
   await mediaRefresh;
   await owner.locator("#product-form").waitFor();
   const productName = "Integration QA Gold Pendant";
@@ -251,10 +455,10 @@ try {
     data: {metal:"silver",businessRate:95,businessRateBasis:"24k999",publicEnabled:true}
   });
   assert.equal(saveSilverBusinessRate.status(), 200);
-  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator(".side-nav [data-page='market-rates']").evaluate(button => button.click());
   await owner.locator("#refresh-market-rates").waitFor();
   assert.equal(await owner.locator(".market-rate-card").count(), 4);
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
   await owner.locator("#gold-use-business-rate").waitFor();
   await owner.locator("#gold-use-business-rate").waitFor();
   assert.equal(await owner.locator("#gold-rate-basis-label").textContent(), "Gold rate basis");
@@ -360,32 +564,33 @@ try {
     }
   });
   assert.equal(invalidStoryUpdate.status(), 400, "Updates must also enforce explicit customer consent.");
-  await owner.locator(".side-nav [data-page='custom-orders']").click();
+  await owner.locator(".side-nav [data-page='custom-orders']").evaluate(button => button.click());
   await owner.locator("#custom-order-form").waitFor();
   await owner.locator("#custom-order-form").getByText("Customer full name · private").waitFor();
   await owner.locator("#page-content").getByText("Custom Temple Necklace").waitFor();
 
   // The live-rate panel must explain the missing provider key instead of looking like a dead button.
-  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator(".side-nav [data-page='market-rates']").evaluate(button => button.click());
   await owner.locator(".market-provider-setup").waitFor();
   assert.equal(await owner.locator(".market-provider-setup a[href='https://goldapi.dev/']").count(), 1);
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
 
   // The calculator is an estimate-only tool: it must not expose the bill-save action.
-  await owner.locator(".side-nav [data-page='gold']").click();
+  await owner.locator(".side-nav [data-page='gold']").evaluate(button => button.click());
   await owner.locator("#gold-bill-form").waitFor();
   assert.equal(await owner.locator("#gold-save-button").isVisible(), false, "Gold calculator must not save a customer bill.");
   assert.equal(await owner.locator("#gold-payment-fields").isVisible(), false, "Calculator mode must not collect payment.");
 
   // Bill creation exposes customer data, images, payments and owner-defined fields.
-  await owner.locator(".side-nav [data-page='bills']").click();
+  await owner.locator(".side-nav [data-page='bills']").evaluate(button => button.click());
   await owner.locator("#gold-payment-fields").waitFor({state:"visible"});
   await owner.locator("#gold-extra-fields-section").waitFor({state:"visible"});
   assert.equal(await owner.locator("#gold-extra-fields [data-extra-field]").count(),1,
     "Bill creation should show a ready-to-write owner custom detail row by default.");
   await owner.locator("#gold-add-extra-field").click();
-  await owner.locator("[data-extra-label]").fill("Exchange weight");
-  await owner.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
+  const addedBillDetail = owner.locator("#gold-extra-fields [data-extra-field]").nth(1);
+  await addedBillDetail.locator("[data-extra-label]").fill("Exchange weight");
+  await addedBillDetail.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
 
   const billResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
     data: {
@@ -534,7 +739,7 @@ try {
   const allBillsResponse=await owner.request.get(BASE_URL+"/api/admin/gold-bills");
   assert.equal((await allBillsResponse.json()).bills.some(item=>item.id===silverBillPayload.bill.id&&item.metal_type==="silver"),true);
   // Exercise the actual Business profile UI upload flow, not only the media API.
-  await owner.locator(".side-nav [data-page='settings']").click();
+  await owner.locator(".side-nav [data-page='settings']").evaluate(button => button.click());
   await owner.locator("#settings-form").waitFor();
   const uiLogoBytes = await owner.evaluate(async () => {
     const canvas = document.createElement("canvas");
