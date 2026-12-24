@@ -127,6 +127,7 @@ function renderAuth(mode = "login", message = "") {
     }
   });
 }
+const ADMIN_TRANSLATIONS={"OVERVIEW":"అవలోకనం","STOREFRONT":"కస్టమర్ వెబ్‌సైట్","BUSINESS OPERATIONS":"వ్యాపార నిర్వహణ","BILLING":"బిల్లింగ్","BUSINESS & INSIGHTS":"వ్యాపార విశ్లేషణ","BUSINESS MANAGEMENT":"వ్యాపార నిర్వహణ","Overview":"అవలోకనం","Catalogue":"క్యాటలాగ్","Gallery":"గ్యాలరీ","Services":"సేవలు","Locations":"ప్రదేశాలు","Custom orders & stories":"కస్టమ్ ఆర్డర్లు & కథనాలు","Customers":"వినియోగదారులు","Suppliers":"సరఫరాదారులు","Inventory":"నిల్వ","Metal stock":"లోహ నిల్వ","Purchases":"కొనుగోళ్లు","POS & sales":"విక్రయాలు","Expenses":"ఖర్చులు","Karigars":"కార్మికులు","Karigar jobs":"కార్మిక పనులు","Repairs":"మరమ్మతులు","Business reports":"వ్యాపార నివేదికలు","Old-gold exchange":"పాత బంగారం మార్పిడి","Accounts & cash":"ఖాతాలు & నగదు","Market rates":"మార్కెట్ ధరలు","Metal calculator":"లోహ కాలిక్యులేటర్","Bill creation":"బిల్లు సృష్టి","Media library":"మీడియా లైబ్రరీ","Reports":"నివేదికలు","Business profile":"వ్యాపార ప్రొఫైల్","View customer website":"కస్టమర్ వెబ్‌సైట్ చూడండి","Sign out of owner portal":"యజమాని పోర్టల్ నుండి బయటకు వెళ్లండి","Sign out":"లాగ్ అవుట్","More":"మరిన్ని","More tools":"మరిన్ని సాధనాలు","Close":"మూసివేయి","Refresh":"రిఫ్రెష్","Today’s sales":"నేటి విక్రయాలు","Today’s purchases":"నేటి కొనుగోళ్లు","Sales this month":"ఈ నెల విక్రయాలు","Outstanding receivables":"వసూలు కావాల్సిన మొత్తం","Month expenses":"ఈ నెల ఖర్చులు","Active customers":"యాక్టివ్ వినియోగదారులు","Active suppliers":"యాక్టివ్ సరఫరాదారులు","Inventory pieces":"నిల్వలో ఉన్న వస్తువులు","Customer name *":"వినియోగదారు పేరు *","Mobile":"మొబైల్","Email":"ఈమెయిల్","Date of birth":"పుట్టిన తేదీ","Anniversary":"వార్షికోత్సవం","Address":"చిరునామా","Private notes":"వ్యక్తిగత గమనికలు","Save customer":"వినియోగదారుని సేవ్ చేయండి","Customer directory":"వినియోగదారుల జాబితా","SKU *":"SKU *","Item name *":"వస్తువు పేరు *","Category *":"వర్గం *","Metal type":"లోహ రకం","Gross weight (g)":"మొత్తం బరువు (గ్రా)","Stone weight (g)":"రాయి బరువు (గ్రా)","Purity (ppt)":"శుద్ధత (ppt)","Barcode / QR value":"బార్‌కోడ్ / QR విలువ","Unit selling price (₹)":"యూనిట్ విక్రయ ధర (₹)","Quantity":"పరిమాణం","Discount (₹)":"తగ్గింపు (₹)","Tax rate":"పన్ను రేటు","Payment received (₹)":"అందిన చెల్లింపు (₹)","Payment method":"చెల్లింపు విధానం","Payment reference":"చెల్లింపు రిఫరెన్స్","Sale date":"విక్రయ తేదీ","Notes":"గమనికలు","Add item":"వస్తువు జోడించండి","Remove":"తొలగించండి","Create sale & reduce stock":"విక్రయం నమోదు చేసి నిల్వ తగ్గించండి","Create sales invoice":"విక్రయ బిల్లు సృష్టించండి","Invoice items":"బిల్లు వస్తువులు","Subtotal":"ఉప మొత్తం","Tax":"పన్ను","Invoice total":"బిల్లు మొత్తం","Balance after payment":"చెల్లింపు తర్వాత బాకీ","Record an expense":"ఖర్చు నమోదు చేయండి","Save expense":"ఖర్చు సేవ్ చేయండి","Receive a purchase":"కొనుగోలు స్వీకరించండి","Register an item":"వస్తువు నమోదు చేయండి","Customer":"వినియోగదారు","Supplier":"సరఫరాదారు","Save":"సేవ్ చేయండి","Cancel":"రద్దు చేయండి"};
 function applyAdminLanguage(){
  const selected=localStorage.getItem("sri-hash-admin-language")==="te"?"te":"en";
  const picker=root.querySelector("#admin-language-select");
@@ -138,7 +139,7 @@ function applyAdminLanguage(){
   const raw=node.nodeValue||"",trimmed=raw.trim();
   if(!trimmed)continue;
   if(node.__adminEnglishText===undefined)node.__adminEnglishText=trimmed;
-  const translated=selected==="te"?(translations[node.__adminEnglishText]||node.__adminEnglishText):node.__adminEnglishText;
+  const translated=selected==="te"?(ADMIN_TRANSLATIONS[node.__adminEnglishText]||node.__adminEnglishText):node.__adminEnglishText;
   if(translated!==trimmed)node.nodeValue=raw.replace(trimmed,translated);
  }
  root.querySelectorAll("[placeholder],[aria-label],[title]").forEach(element=>{
@@ -147,11 +148,12 @@ function applyAdminLanguage(){
    const key="__adminEnglish_"+attribute;
    if(element[key]===undefined)element[key]=element.getAttribute(attribute);
    const original=element[key];
-   const translated=selected==="te"?(translations[original]||original):original;
+   const translated=selected==="te"?(ADMIN_TRANSLATIONS[original]||original):original;
    if(element.getAttribute(attribute)!==translated)element.setAttribute(attribute,translated);
   }
  });
 }
+
 function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
