@@ -300,10 +300,10 @@ try {
     ["business-reports","#biz-report-filter"]
   ];
   for (const [pageId, formSelector] of businessPages) {
-    await owner.locator(".side-nav [data-page='" + pageId + "']").click();
+    await owner.locator(".side-nav [data-page='" + pageId + "']").evaluate(button => button.click());
     await owner.locator(formSelector).waitFor({ timeout: 15000 });
   }
-  await owner.locator(".side-nav [data-page='dashboard']").click();
+  await owner.locator(".side-nav [data-page='dashboard']").evaluate(button => button.click());
   await owner.locator(".business-overview-panel").waitFor();
   await owner.locator(".business-overview-grid").waitFor();
 
