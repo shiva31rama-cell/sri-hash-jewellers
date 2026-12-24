@@ -966,7 +966,7 @@ async function handleRequest({ request, env }) {
       return json({bills});
     }
     if (path === "admin/gold-bills" && method === "POST") {
-      const input = await readJson(request, 20_000);
+      const input = await readJson(request, 40_000);
       const profile = await getProfile(env.DB);
       const calculated = calculateGoldBill(input, profile);
       const billType = calculated.gstEnabled ? "tax_invoice" : "estimate";
