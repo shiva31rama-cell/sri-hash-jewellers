@@ -753,3 +753,101 @@ html[data-theme="dark"] .customer-story-card { background:#202f27; border-color:
 html[data-theme="dark"] .customer-story-copy h3,html[data-theme="dark"] .customer-story-copy p { color:#efe7d7; }
 html[data-theme="dark"] .footer-main>p,html[data-theme="dark"] .footer-links,html[data-theme="dark"] .footer-bottom { color:#c5cdc3; }
 @media(prefers-reduced-motion:reduce){.product-card,.promotion-card,.visit-panel,.button,.nav-cta{transition:none!important}}
+
+
+/* SRI HASH visual refresh — quiet luxury, forest green and champagne */
+:root{
+  --ink:#1b2b24;--ink-2:#34483d;--muted:#6f7a70;--line:#e6e0d4;
+  --paper:#faf8f2;--white:#fffefa;--gold:#b99a62;--gold-light:#e8d6b1;
+  --olive:#526b5b;--shadow:0 24px 70px rgba(19,39,29,.10);
+}
+body{background:var(--paper);color:var(--ink);letter-spacing:.002em}
+.announcement{background:#10231c;color:#d8d0bf}
+.announcement a{color:#e6d2a9}
+.site-header{background:rgba(250,248,242,.94);border-color:rgba(30,55,42,.10);box-shadow:0 8px 28px rgba(21,39,29,.035)}
+.brand strong{color:#193126;letter-spacing:.16em}
+.brand small{color:#a9864e}
+.main-nav{gap:clamp(16px,2.2vw,30px)}
+.main-nav>a:not(.nav-cta){color:#46594c}
+.nav-cta{border-color:#b99a62;color:#23372b;background:rgba(255,254,250,.55);transition:all .2s}
+.nav-cta:hover{background:#183329;color:#fff8e9;border-color:#183329}
+.hero{background:radial-gradient(ellipse at 78% 35%,rgba(180,151,93,.20),transparent 33%),linear-gradient(118deg,#10231c 0%,#18382b 58%,#203f31 100%);min-height:620px}
+.hero-grain{opacity:.08}
+.hero h1{color:#fffaf0;max-width:700px;line-height:1.02;letter-spacing:-.055em}
+.hero h1 em{color:#dfc38e}
+.hero-description{color:#d0d8ce;max-width:510px}
+.hero-art{min-height:430px}
+.art-medallion{border-color:rgba(224,198,146,.72);background:radial-gradient(ellipse at 50% 38%,rgba(220,190,128,.17),transparent 70%);box-shadow:0 0 0 14px rgba(223,196,145,.035),0 0 0 28px rgba(223,196,145,.02)}
+.medallion-mark{color:#f1dfb9}
+.medallion-mark span{color:#c8a66b}
+.art-orbit{border-color:rgba(224,198,146,.22)}
+.hero-bottom{border-color:rgba(236,224,200,.18);color:#b7c4b8}
+.button-light{background:#ead8b2;color:#1b3025}
+.button-light:hover{background:#f7ecd4}
+.button-dark{background:#18372a;border-color:#18372a}
+.button-dark:hover{background:#254b39}
+.button-outline{border-color:#b99a62;color:#263b2f}
+.text-link{color:#52664f;border-color:#b99a62}
+.intro-strip{background:#f0ede4;border-color:#e3ddcf}
+.intro-statement em{color:#9b7c48}
+.section{padding:clamp(68px,8vw,104px) 0}
+.section-heading h2,.approach-copy h2,.feedback-copy h2{color:#1d3328}
+.section-heading h2 em,.approach-copy h2 em,.feedback-copy h2 em{color:#a88751}
+.product-grid{gap:34px 24px}
+.product-card{border:1px solid rgba(35,59,44,.09);background:#fffefa;box-shadow:0 12px 34px rgba(24,48,35,.045);transition:transform .25s,box-shadow .25s,border-color .25s}
+.product-card:hover{transform:translateY(-4px);box-shadow:0 22px 50px rgba(24,48,35,.11);border-color:rgba(185,154,98,.5)}
+.product-visual{height:285px;background:#eee9dd}
+.product-info{padding:17px 17px 15px}
+.product-info h3{color:#1c3428}
+.product-info p{color:#748076}
+.product-meta{color:#9a7947}
+.product-actions{border-color:#e9e3d8}
+.product-enquire{color:#294334}
+.category-chip.active,.category-chip:hover{background:#e9e1d1;border-color:#b99a62;color:#294334}
+.search-box{background:#fffefa;border:1px solid #e7e0d4;padding:0 13px;min-height:42px}
+.search-box input{padding:10px 0}
+.service-section{background:#f0eee7}
+.service-grid{border-color:#dcd7ca}
+.service-card{border-color:#dcd7ca}
+.service-icon{border-color:#c8b58e;color:#8f7446}
+.service-card h3{color:#1c3428}
+.booking-section{background:radial-gradient(circle at 85% 20%,rgba(185,154,98,.12),transparent 30%),#142a21}
+.booking-card,.feedback-card{border:1px solid #e7dfd1;border-radius:14px;box-shadow:0 22px 55px rgba(10,26,18,.12)}
+.booking-card h3{color:#1d3328}
+.field input,.field select,.field textarea{border-radius:7px;border-color:#e1ddd3;background:#fffefa}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:#a98a55;box-shadow:0 0 0 3px rgba(185,154,98,.12)}
+.approach-section{background:#faf8f2}
+.approach-mark{background:linear-gradient(145deg,#e9e4d8,#f5f1e8)}
+.approach-ring{border-color:#ad8d56}
+.approach-ring span{color:#8c7041}
+.market-rates-section{background:#142a21;color:#f6f0e4}
+.market-rates-section .section-heading h2{color:#fffaf0}
+.market-rates-section .section-heading h2 em{color:#e0c48e}
+.market-rates-section .section-aside{color:#c2cabe}
+.market-rates-grid{gap:14px}
+.market-rate-card{background:rgba(255,255,255,.055);border:1px solid rgba(225,207,169,.22);border-radius:12px;padding:20px}
+.market-rate-card>span{color:#d9bd88}
+.market-rate-card strong{color:#fff8e9}
+.market-rates-note{color:#c3cbbb}
+.visit-grid{border-color:#e0dbd0;border-radius:12px;overflow:hidden}
+.visit-panel{background:#fffefa;border-color:#e0dbd0}
+.visit-panel h3{color:#1d3428}
+.visit-panel .text-link{color:#51664f}
+.contact-bottom{border-color:#e0dbd0}
+.site-footer{background:#10231c;color:#e9e1d1}
+.footer-main>p,.footer-links{color:#c2cabe}
+.footer-bottom{border-color:rgba(231,218,190,.18);color:#9fac9f}
+.toast{background:#18372a;border:1px solid rgba(226,201,151,.24);border-radius:8px}
+@media(max-width:980px){.product-visual{height:245px}}
+@media(max-width:740px){
+  .site-header{background:rgba(250,248,242,.98)}
+  .main-nav{background:#faf8f2;box-shadow:0 18px 34px rgba(15,36,25,.12)}
+  .hero{background:radial-gradient(ellipse at 90% 55%,rgba(185,154,98,.16),transparent 38%),linear-gradient(145deg,#10231c,#1c3a2d)}
+  .hero-layout{padding-top:52px}
+  .hero-art{min-height:210px}
+  .product-grid{gap:12px}
+  .product-card{border-radius:10px;overflow:hidden}
+  .product-info{padding:10px}
+  .visit-grid{border-radius:10px}
+}
+@media(max-width:540px){.product-visual{height:auto}.product-card{box-shadow:0 8px 24px rgba(24,48,35,.055)}}
