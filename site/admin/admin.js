@@ -999,12 +999,27 @@ function renderCustomers(){
  '<label class="field"><span>Anniversary</span><input name="anniversaryDate" type="date"></label><label class="field span-two"><span>Address</span><textarea name="address" rows="2" maxlength="500"></textarea></label>'+
  '<label class="field span-two"><span>Private notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save customer</button><span id="biz-customer-status" class="form-inline-status"></span></div></form></div></section>'+
  '<section class="panel"><div class="panel-head"><h2>Customer directory</h2><small>'+state.customers.length+' active</small></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Mobile</th><th>ID</th><th>Added</th><th></th></tr></thead><tbody>'+
- (state.customers.length?state.customers.map(x=>'<tr><td><strong class="table-primary">'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.email||x.address||"")+'</div></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.customerCode)+'</td><td>'+businessDate(x.createdAt)+'</td><td><button class="action-btn danger" type="button" data-biz-archive-customer="'+esc(x.id)+'">Archive</button></td></tr>').join(""):'<tr><td colspan="5"><div class="blank-state">No customers yet.</div></td></tr>')+'</tbody></table></div></section>';
+ (state.customers.length?state.customers.map(x=>'<tr><td><strong class="table-primary">'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.email||x.address||"")+'</div></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.customerCode)+'</td><td>'+businessDate(x.createdAt)+'</td><td><button class="action-btn" type="button" data-biz-customer-ledger="'+esc(x.id)+'">Ledger</button> <button class="action-btn danger" type="button" data-biz-archive-customer="'+esc(x.id)+'">Archive</button></td></tr>').join(""):'<tr><td colspan="5"><div class="blank-state">No customers yet.</div></td></tr>')+'</tbody></table></div></section><dialog id="biz-customer-ledger-dialog" class="business-history-dialog"><div class="panel-head"><div><span class="dashboard-kicker">CUSTOMER ACCOUNT</span><h2 id="biz-customer-ledger-title">Customer ledger</h2><p id="biz-customer-ledger-balance" class="subtle"></p></div><button type="button" class="action-btn" id="biz-customer-ledger-close">Close</button></div><div class="table-wrap" id="biz-customer-ledger-body"></div></dialog>';
 }
 function bindCustomers(){
  const form=$("#biz-customer-form"),status=$("#biz-customer-status");
  form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector("button");b.disabled=true;const data=Object.fromEntries(new FormData(form).entries());try{await api("admin/business/customers",{method:"POST",body:JSON.stringify(data)});await loadBusinessLists();navigate("customers");notify("Customer saved.");}catch(err){status.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
  root.querySelectorAll("[data-biz-archive-customer]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Archive this customer? Existing financial records are retained."))return;b.disabled=true;try{await api("admin/business/customers/"+encodeURIComponent(b.dataset.bizArchiveCustomer)+"/archive",{method:"POST",body:"{}"});await loadBusinessLists();navigate("customers");notify("Customer archived.");}catch(err){notify(err.message);b.disabled=false;}}));
+
+ root.querySelectorAll("[data-biz-customer-ledger]").forEach(button=>button.addEventListener("click",async()=>{
+   button.disabled=true;
+   try{
+     const data=await api("admin/business/customers/"+encodeURIComponent(button.dataset.bizCustomerLedger)+"/ledger");
+     const title=$("#biz-customer-ledger-title"),balance=$("#biz-customer-ledger-balance"),host=$("#biz-customer-ledger-body"),dialog=$("#biz-customer-ledger-dialog");
+     title.textContent=(data.customer?.full_name||"Customer")+" · "+(data.customer?.customer_code||"");
+     balance.textContent="Net ledger balance: "+businessMoney(data.balance)+" (debit increases the customer balance; credit reduces it).";
+     host.innerHTML='<table><thead><tr><th>Date</th><th>Entry</th><th>Reference</th><th>Debit</th><th>Credit</th><th>Note</th></tr></thead><tbody>'+
+       ((data.entries||[]).map(x=>'<tr><td>'+businessDate(x.created_at)+'</td><td>'+esc(nice(x.entry_type))+'</td><td>'+esc(x.reference_type||"")+' '+esc(x.reference_id||"")+'</td><td>'+businessMoney(x.debit)+'</td><td>'+businessMoney(x.credit)+'</td><td>'+esc(x.note||"")+'</td></tr>').join("")||'<tr><td colspan="6">No ledger entries yet.</td></tr>')+'</tbody></table>';
+     dialog.showModal();
+   }catch(error){notify(error.message);}
+   finally{button.disabled=false;}
+ }));
+ $("#biz-customer-ledger-close")?.addEventListener("click",()=>$("#biz-customer-ledger-dialog")?.close());
 }
 function renderSuppliers(){
  return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Suppliers","Maintain supplier contacts for purchase records.")+
