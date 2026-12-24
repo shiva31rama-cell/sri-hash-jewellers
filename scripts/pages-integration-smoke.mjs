@@ -121,11 +121,11 @@ try {
   await owner.locator("#auth-form button[type='submit']").click();
   await setupResponse;
   await owner.locator("#page-content .page-head h1").waitFor();
-  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
+  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Your business workspace/i);
 
   await owner.reload({ waitUntil: "networkidle" });
   await owner.locator("#page-content .page-head h1").waitFor();
-  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
+  assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Your business workspace/i);
   assert.equal(await owner.locator(".side-nav [data-page='bookings']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='feedback']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='reviews']").count(), 0, "Google Reviews must be removed from the owner navigation.");
