@@ -1,6 +1,7 @@
 import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, isSameOrigin, safeEqual } from "../_lib/http.js";
 import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
 import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
+import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote } from "../_lib/market-rates.mjs";
 
 const PROFILE_DEFAULTS = {
   businessName: "SRI HASH Jewellers",
@@ -328,9 +329,10 @@ async function handleRequest({ request, env }) {
 
   if (path === "public/market-rates" && method === "GET") {
     const profile=await getProfile(env.DB);
-    if(!profile.marketRatesPublic||env.METALS_DEV_COMMERCIAL_USE_ENABLED!=="true") return json({rates:[],enabled:false,updatedAt:""},200,{"cache-control":"no-store"});
-    const data=await rows(env.DB.prepare("SELECT metal,spot_inr_per_gram,source,source_timestamp,fetched_at FROM metal_rates WHERE public_enabled=1 AND spot_inr_per_gram IS NOT NULL ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
-    return json({enabled:true,rates:data.map(item=>({metal:item.metal,pricePerGram:Number(item.spot_inr_per_gram),currency:"INR",unit:"g",source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at})),updatedAt:data.reduce((latest,item)=>item.fetched_at>latest?item.fetched_at:latest,"")},200,{"cache-control":"no-store"});
+    if(!profile.marketRatesPublic) return json({rates:[],enabled:false,updatedAt:""},200,{"cache-control":"no-store"});
+    const data=await rows(env.DB.prepare("SELECT metal,spot_inr_per_gram,source,source_timestamp,fetched_at FROM metal_rates WHERE public_enabled=1 AND spot_inr_per_gram IS NOT NULL AND source='GoldAPI.dev spot' ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
+    const fresh=data.filter(item=>isFreshMarketQuote(item.source_timestamp));
+    return json({enabled:true,rates:fresh.map(item=>({metal:item.metal,pricePerGram:Number(item.spot_inr_per_gram),currency:"INR",unit:"g",source:"GoldAPI.dev spot",sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at})),updatedAt:fresh.reduce((latest,item)=>item.fetched_at>latest?item.fetched_at:latest,"")},200,{"cache-control":"no-store"});
   }
 
   if (path === "public/customer-stories" && method === "GET") {
@@ -444,33 +446,49 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/market-rates" && method === "GET") {
       const data=await rows(env.DB.prepare("SELECT * FROM metal_rates ORDER BY CASE metal WHEN 'gold' THEN 1 WHEN 'silver' THEN 2 WHEN 'platinum' THEN 3 ELSE 4 END"));
-      return json({rates:data.map(item=>({metal:item.metal,spotPrice:env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"&&item.spot_inr_per_gram!==null?Number(item.spot_inr_per_gram):null,businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"Metals.Dev",configured:Boolean(env.METALS_DEV_API_KEY&&env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"),commercialUseEnabled:env.METALS_DEV_COMMERCIAL_USE_ENABLED==="true"});
+      return json({rates:data.map(item=>({metal:item.metal,spotPrice:item.source==="GoldAPI.dev spot"&&item.spot_inr_per_gram!==null&&isFreshMarketQuote(item.source_timestamp)?Number(item.spot_inr_per_gram):null,businessRate:item.business_inr_per_gram===null?null:Number(item.business_inr_per_gram),source:item.source,sourceTimestamp:item.source_timestamp,fetchedAt:item.fetched_at,businessRateUpdatedAt:item.business_rate_updated_at,businessRateBasis:item.business_rate_basis,publicEnabled:Boolean(item.public_enabled)})),provider:"GoldAPI.dev",configured:Boolean(env.GOLDAPI_DEV_API_KEY),commercialUseEnabled:true,refreshCooldownMinutes:10});
     }
     if (path === "admin/market-rates/refresh" && method === "POST") {
-      if(!env.METALS_DEV_API_KEY) return fail("Add the METALS_DEV_API_KEY secret to enable live market-rate refresh.",503,"MARKET_PROVIDER_NOT_CONFIGURED");
-      if(env.METALS_DEV_COMMERCIAL_USE_ENABLED!=="true") return fail("Commercial use of Metals.Dev rates requires an active paid subscription. The Free plan does not qualify. Confirm the account plan and set METALS_DEV_COMMERCIAL_USE_ENABLED=true only after upgrading.",403,"MARKET_COMMERCIAL_USE_NOT_ENABLED");
-      let response,payload;
+      if(!env.GOLDAPI_DEV_API_KEY) return fail("Add the GOLDAPI_DEV_API_KEY secret to enable live market-rate refresh.",503,"MARKET_PROVIDER_NOT_CONFIGURED");
+      const latest=await env.DB.prepare("SELECT MAX(fetched_at) AS latest FROM metal_rates").first();
+      const lastFetchedAt=Date.parse(latest?.latest||"");
+      const cooldownMs=10*60*1000;
+      if(Number.isFinite(lastFetchedAt)&&Date.now()-lastFetchedAt<cooldownMs) {
+        const retryAfterSeconds=Math.max(1,Math.ceil((cooldownMs-(Date.now()-lastFetchedAt))/1000));
+        return new Response(JSON.stringify({ok:false,error:{code:"MARKET_REFRESH_COOLDOWN",message:"Market rates were refreshed recently. Try again after the 10-minute refresh interval.",retryAfterSeconds}}),{
+          status:429,
+          headers:{"content-type":"application/json; charset=utf-8","retry-after":String(retryAfterSeconds),"cache-control":"no-store"}
+        });
+      }
+      const symbols={gold:"XAU",silver:"XAG",platinum:"XPT",palladium:"XPD"};
+      let quotes;
       try {
-        const endpoint=new URL("https://api.metals.dev/v1/latest");
-        endpoint.searchParams.set("api_key",env.METALS_DEV_API_KEY);
-        endpoint.searchParams.set("currency","INR");
-        endpoint.searchParams.set("unit","g");
-        response=await fetch(endpoint.toString(),{headers:{accept:"application/json"},signal:AbortSignal.timeout(12000)});
-        payload=await response.json();
-      } catch {
-        return fail("Live market-rate provider could not be reached. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_UNAVAILABLE");
+        quotes=await Promise.all(MARKET_METALS.map(async metal=>{
+          const symbol=symbols[metal];
+          const endpoint=new URL("https://goldapi.dev/api/v1/price/"+symbol+"/INR"+(metal==="gold"?"/24":""));
+          const response=await fetch(endpoint.toString(),{
+            headers:{accept:"application/json","X-API-Key":env.GOLDAPI_DEV_API_KEY},
+            signal:AbortSignal.timeout(10000)
+          });
+          const payload=await response.json().catch(()=>null);
+          if(!response.ok) {
+            const error=new Error("GoldAPI.dev returned HTTP "+response.status+".");
+            error.providerStatus=response.status;
+            throw error;
+          }
+          return normalizeGoldApiQuote(metal,payload);
+        }));
+      } catch(error) {
+        if(error.providerStatus===429) return fail("GoldAPI.dev hourly request limit was reached. Existing saved rates have not been changed. Retry after the provider's Retry-After interval.",429,"MARKET_PROVIDER_RATE_LIMIT");
+        if(error.providerStatus===401||error.providerStatus===403) return fail("GoldAPI.dev rejected the API key or account. Check the key and verify the provider account.",503,"MARKET_PROVIDER_AUTH");
+        return fail("GoldAPI.dev could not return a complete, valid four-metal INR-per-gram snapshot. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_UNAVAILABLE");
       }
-      const sourceDate=Date.parse(payload?.timestamp);
-      if(!response.ok || payload?.status!=="success" || payload?.currency!=="INR" || payload?.unit!=="g" || !payload?.metals || !Number.isFinite(sourceDate)) return fail("The market-rate provider returned an invalid or unexpected response. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_INVALID");
-      const sourceTimestamp=text(payload.timestamp,80),fetchedAt=nowIso(),updates=[];
-      for(const metal of ["gold","silver","platinum","palladium"]) {
-        const price=Number(payload.metals[metal]);
-        if(!Number.isFinite(price)||price<=0) continue;
-        updates.push(env.DB.prepare("UPDATE metal_rates SET spot_inr_per_gram=?,source='Metals.Dev spot',source_timestamp=?,fetched_at=?,updated_at=? WHERE metal=?").bind(price,sourceTimestamp,fetchedAt,fetchedAt,metal));
-      }
-      if(updates.length!==4) return fail("The provider did not return all four expected metal prices. Existing saved rates have not been changed.",502,"MARKET_PROVIDER_INCOMPLETE");
+      const fetchedAt=nowIso();
+      const updates=quotes.map(quote=>env.DB.prepare(
+        "UPDATE metal_rates SET spot_inr_per_gram=?,source='GoldAPI.dev spot',source_timestamp=?,fetched_at=?,updated_at=? WHERE metal=?"
+      ).bind(quote.pricePerGram,quote.sourceTimestamp,fetchedAt,fetchedAt,quote.metal));
       await env.DB.batch(updates);
-      return json({ok:true,provider:"Metals.Dev",currency:"INR",unit:"g",sourceTimestamp,fetchedAt});
+      return json({ok:true,provider:"GoldAPI.dev",currency:"INR",unit:"g",fetchedAt,rates:quotes,refreshCooldownMinutes:10});
     }
     if (path === "admin/market-rates" && method === "PUT") {
       const data=await readJson(request,4000),metal=text(data.metal,20).toLowerCase();

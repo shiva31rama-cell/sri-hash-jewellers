@@ -29,6 +29,8 @@ jobs:
           node --input-type=module --check < functions/_lib/auth.js
           node --input-type=module --check < functions/_lib/http.js
           node --check functions/_lib/gold.mjs
+          node --check functions/_lib/market-rates.mjs
+          node --check scripts/market-rates.test.mjs
           node --check site/assets/gold-math.js
           node --check site/assets/site.js
           node --check site/admin/gold-desk.js
@@ -38,6 +40,9 @@ jobs:
 
       - name: Run gold calculation tests
         run: node --test scripts/gold-calculation.test.mjs
+
+      - name: Run market-rate normalization tests
+        run: node --test scripts/market-rates.test.mjs
 
       - name: Run API route and security tests
         run: node --test scripts/api-routes.test.mjs

@@ -15,7 +15,6 @@ jobs:
     env:
       SESSION_SECRET: local-integration-session-secret-only
       ADMIN_SETUP_TOKEN: local-integration-setup-token-only
-      METALS_DEV_API_KEY: local-integration-market-key-only
       BASE_URL: http://localhost:8788
     steps:
       - name: Check out main
@@ -34,7 +33,7 @@ jobs:
 
       - name: Create disposable local development secrets
         run: |
-          printf 'SESSION_SECRET="%s"\nADMIN_SETUP_TOKEN="%s"\nMETALS_DEV_API_KEY="%s"\nMETALS_DEV_COMMERCIAL_USE_ENABLED=false\n' "$SESSION_SECRET" "$ADMIN_SETUP_TOKEN" "$METALS_DEV_API_KEY" > .dev.vars
+          printf 'SESSION_SECRET="%s"\nADMIN_SETUP_TOKEN="%s"\n' "$SESSION_SECRET" "$ADMIN_SETUP_TOKEN" > .dev.vars
 
       - name: Apply all migrations to an isolated local D1 database and test the Worker
         run: |

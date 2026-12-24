@@ -16,7 +16,7 @@ The owner can update business name, subtitle, tagline, description, primary/alte
 
 ### Precious-metal rates
 
-Metals.Dev spot API is used for gold, silver, platinum and palladium in INR per gram. The owner manually refreshes the provider cache to conserve the current Free plan's documented 100 requests/month. Public rates are only shown when enabled and a cached spot value exists. Owner business rates are separate from market spot references. Saved bills retain their original applied rate snapshot. Configure `METALS_DEV_API_KEY` and `METALS_DEV_COMMERCIAL_USE_ENABLED=true` as Worker secrets only after activating an eligible paid plan. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+GoldAPI.dev spot API is used for gold, silver, platinum and palladium in INR per gram. The Worker uses the private `GOLDAPI_DEV_API_KEY` secret and validates the provider's per-gram quote and timestamp for all four metals before writing a complete snapshot to D1. The Free plan documents 100 requests/hour and permits commercial display when a visible GoldAPI.dev attribution link is shown near the prices; the storefront displays this link. One refresh uses four calls, and the Worker enforces a 10-minute cooldown, limiting this app to at most 24 calls/hour through its refresh route. These prices are indicative spot references, not official IBJA/MCX benchmark rates or the shop's final retail quote. The provider terms disclaim accuracy/availability warranties and prohibit raw/derived redistribution through a separate feed or API without a separate agreement. Owner business rates remain separate from market spot. Saved bills retain their applied rate snapshot.
 
 ### Custom orders and customer stories
 
@@ -50,4 +50,4 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 
 ## Production gates
 
-Apply additive migrations through 0010 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `METALS_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.
+Apply additive migrations through 0010 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `GOLDAPI_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.

@@ -3,8 +3,7 @@
 SESSION_SECRET=replace-with-a-long-random-secret
 ADMIN_SETUP_TOKEN=replace-with-a-separate-one-time-setup-token
 LOGIN_RATE_SALT=another-random-value
-# Optional: Metals.Dev API key for owner-triggered precious-metal spot refresh.
+# Optional: GoldAPI.dev key for owner-triggered live precious-metal spot refresh.
+# The public storefront shows the attribution link required by its Free-plan Terms.
 # Keep the real key in Cloudflare Worker secrets in production.
-METALS_DEV_API_KEY=replace-with-metals-dev-api-key
-# Set to true only after confirming an active paid plan that permits commercial use.
-METALS_DEV_COMMERCIAL_USE_ENABLED=false
+GOLDAPI_DEV_API_KEY=replace-with-goldapi-dev-api-key

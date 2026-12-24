@@ -190,9 +190,9 @@ try {
   const marketAdmin = await owner.request.get(BASE_URL + "/api/admin/market-rates");
   assert.equal(marketAdmin.status(), 200);
   const marketAdminPayload = await marketAdmin.json();
-  assert.equal(marketAdminPayload.provider, "Metals.Dev");
+  assert.equal(marketAdminPayload.provider, "GoldAPI.dev");
   const marketRefresh = await owner.request.post(BASE_URL + "/api/admin/market-rates/refresh", {data:{}});
-  assert.equal(marketRefresh.status(), 403, "A configured API key must still be blocked until commercial subscription eligibility is confirmed.");
+  assert.equal(marketRefresh.status(), 503, "Without GOLDAPI_DEV_API_KEY, refresh must fail clearly without saving invented data.");
   const saveBusinessRate = await owner.request.put(BASE_URL + "/api/admin/market-rates", {
     data: {metal:"gold",businessRate:10000,businessRateBasis:"selected_purity",publicEnabled:true}
   });

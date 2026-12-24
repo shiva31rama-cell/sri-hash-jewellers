@@ -46,7 +46,9 @@ function fixtureFor(url, method) {
   ] };
   if (url.pathname === "/api/public/locations") return { locations: [] };
   if (url.pathname === "/api/public/gallery") return { gallery: [] };
-  if (url.pathname === "/api/public/market-rates") return { enabled: true, rates: [], updatedAt: "" };
+  if (url.pathname === "/api/public/market-rates") return { enabled: true, rates: [
+    { metal:"gold",pricePerGram:10712.81,currency:"INR",unit:"g",source:"GoldAPI.dev spot",sourceTimestamp:"2026-12-24T10:00:00+00:00",fetchedAt:"2026-12-24T10:00:01.000Z" }
+  ], updatedAt:"2026-12-24T10:00:01.000Z" };
   if (url.pathname === "/api/public/customer-stories") return { stats: { customers: 0, completedOrders: 0, featuredStories: 0 }, stories: [] };
   if (url.pathname === "/api/admin/session") return { admin: { email: "owner@example.test" } };
   if (url.pathname === "/api/admin/dashboard") return { stats: {
@@ -133,6 +135,9 @@ async function testCustomer(browser) {
   page.on("pageerror", error => errors.push(error.message));
   await attachApiFixtures(page);
   await page.goto("http://127.0.0.1:4173/", { waitUntil: "networkidle" });
+  await page.locator("#market-rates").waitFor({state:"visible"});
+  assert.equal(await page.locator("#market-rates-note a[href='https://goldapi.dev/']").count(),1,
+    "Customer-visible market prices must show the attribution link required by the provider's Free plan.");
   await page.locator("#mobile-quick-nav a[href='#collection']").click();
   await page.locator(".product-card-open").first().waitFor();
 

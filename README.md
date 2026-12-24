@@ -91,25 +91,29 @@ Branch/office details are managed in the Locations module, not duplicated in the
 
 ## 3. Live precious-metal market data
 
-The integration uses [Metals.Dev](https://metals.dev/) spot data for:
+The integration uses [GoldAPI.dev](https://goldapi.dev/) live spot data for:
 
 - Gold (XAU)
 - Silver (XAG)
 - Platinum (XPT)
 - Palladium (XPD)
 
-The Worker requests `/v1/latest?currency=INR&unit=g` server-side. The provider documents INR and gram units, a maximum 60-second data delay, and no charge for the first 100 requests per month; the monthly quota depends on the selected account plan. See [API documentation](https://metals.dev/docs), [pricing](https://metals.dev/pricing), [symbols](https://metals.dev/symbols) and [terms](https://metals.dev/policy/terms).
+The Worker calls four endpoints using the private `GOLDAPI_DEV_API_KEY` secret:
 
-### How refresh works
+- `/api/v1/price/XAU/INR/24` — 24K gold reference.
+- `/api/v1/price/XAG/INR` — silver.
+- `/api/v1/price/XPT/INR` — platinum.
+- `/api/v1/price/XPD/INR` — palladium.
 
-1. The owner opens **Market rates** in the admin workspace.
-2. The owner selects **Refresh live rates**.
-3. The Worker sends one authenticated request to Metals.Dev using the secret `METALS_DEV_API_KEY`.
-4. The Worker validates all four metal values before writing the latest spot references to D1.
-5. The customer website reads the cached D1 values; customers do not call the provider and cannot see the API key.
-6. The owner separately sets the shop's business rate and public visibility for each metal.
+The response's `gram` value is used as INR per gram; the provider symbol, currency, timestamp and positive price are validated. The browser never receives the API key. See the [API reference](https://goldapi.dev/docs/api-reference), [pricing](https://goldapi.dev/pricing) and [Terms of Service](https://goldapi.dev/terms).
 
-**The free provider plan is not a continuously streaming subscription.** Refresh is manual/on-demand in this implementation to conserve the request allowance for the selected plan. It is not a guaranteed exchange/MCX/IBJA/retail jeweller quote. The provider Terms require an active subscription for commercial publication. Its FAQ says choosing the Free plan automatically cancels the subscription, so the Free plan does not qualify for commercial use. The Worker blocks refresh until the owner confirms an eligible active paid plan and sets METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+### Refresh and usage limits
+
+The current GoldAPI.dev Free plan documents 100 requests/hour. One refresh uses four provider calls. The Worker enforces a 10-minute cooldown after a successful snapshot, limiting this app's refresh route to at most 24 provider calls/hour. Refresh remains owner-triggered; the website reads cached D1 values rather than calling the provider for each visitor.
+
+### Commercial attribution and limitations
+
+GoldAPI.dev permits commercial display on the Free plan when a visible link to GoldAPI.dev is shown near displayed prices. The public Market rates section includes this link. Its Terms say the data is not an official benchmark, is supplied without accuracy/currentness/availability warranties and cannot be redistributed or resold through a separate API/feed without a separate agreement. The website labels these figures as indicative spot references; they are not IBJA/MCX authority rates or the shop's final retail quotation.
 
 ### Spot reference vs shop rate
 
@@ -198,7 +202,7 @@ GST invoice mode requires verified business registration and required invoice in
 | Web Crypto API | Password hashing/session signing support |
 | Playwright | Browser-level workflow and responsive testing |
 | GitHub Actions | Syntax, unit, SQL migration, Worker integration and responsive checks |
-| Metals.Dev REST API | Live spot references for four precious metals |
+| GoldAPI.dev REST API | Live spot references for four precious metals |
 | Google Business Profile APIs | Optional review sync, after owner OAuth/API setup |
 
 No React, Firebase customer authentication, POS, payment gateway or inventory system is currently used in this repository.
@@ -215,7 +219,7 @@ flowchart TD
   S --> D
   S --> R[(Cloudflare R2)]
   P --> R
-  S --> M[Metals.Dev API]
+  S --> M[GoldAPI.dev API]
   M --> S
   D --> P
   D --> S
@@ -339,8 +343,7 @@ Before deploying:
    ```bash
    npx wrangler secret put SESSION_SECRET
    npx wrangler secret put ADMIN_SETUP_TOKEN
-   npx wrangler secret put METALS_DEV_API_KEY
-npx wrangler secret put METALS_DEV_COMMERCIAL_USE_ENABLED
+   npx wrangler secret put GOLDAPI_DEV_API_KEY
    ```
 6. Use a strong one-time setup token to create the owner, then remove/rotate the setup secret.
 7. Deploy the Worker:
@@ -370,7 +373,7 @@ A passing test badge reports the latest workflow state; it is not a guarantee of
 
 **Explain the market-rate flow**
 
-> “The browser never receives the market API key. The owner clicks refresh in the admin panel; the Worker calls Metals.Dev, validates INR-per-gram spot values, and caches them in D1. The public website reads only the cached values. The owner can set a separate business rate. When a bill is saved, the applied rate and calculation are snapshotted so future market updates do not change old bills.”
+> “The browser never receives the market API key. The owner clicks refresh; the Worker calls GoldAPI.dev's four INR endpoints, validates symbol, currency, per-gram price and timestamp, then stores the complete snapshot in D1. The storefront reads cached values and shows the required provider attribution link. The owner sets separate business rates. A saved bill snapshots its metal, rate basis and calculation so future updates do not rewrite old bills.”
 
 **Explain custom customer stories**
 

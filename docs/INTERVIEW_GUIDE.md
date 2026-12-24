@@ -21,7 +21,7 @@ Workers Static Assets                 /admin/ owner portal
               +------------+-------------+
               |            |             |
               v            v             v
-          Cloudflare D1  Cloudflare R2  Metals.Dev
+          Cloudflare D1  Cloudflare R2  GoldAPI.dev
           business data  media objects  spot data
 ```
 
@@ -59,21 +59,20 @@ The catalogue is a reference collection. It does not prove stock, live price, me
 
 ## 5. Explain live market rates and multi-metal billing
 
-- Provider: Metals.Dev.
+- Provider: GoldAPI.dev.
 - Metals: gold, silver, platinum and palladium.
 - Requested currency/unit: INR per gram.
-- The bill calculator can use the selected metal's 999 reference or owner business rate.
-- API key: Worker secret `METALS_DEV_API_KEY`.
-- Refresh: owner-triggered, on demand.
-- Cache: D1 `metal_rates`.
-- Public display: only owner-enabled metals with a cached valid spot price.
-- Billing: owner business rate is separate from market spot.
+- The bill calculator can use the selected metal's 999 reference or the owner's business rate.
+- API key: Worker secret `GOLDAPI_DEV_API_KEY`.
+- Refresh: owner-triggered; the Worker fetches all four metals together and caches the complete snapshot in D1.
+- Public display: only owner-enabled metals with a valid cached spot price.
+- Attribution: the public price card visibly links to GoldAPI.dev as required for Free-plan commercial display.
 
 Interview answer:
 
-> “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls the provider, validates all expected metal values and writes the latest snapshot to D1. The customer page only reads the cached snapshot. This avoids exposing credentials and prevents every visitor from consuming API quota. The spot rate is a reference; the owner controls the final business rate.”
+> “The frontend never calls the market provider directly and never sees the API key. The admin clicks Refresh. The Worker calls GoldAPI.dev's four INR endpoints, validates symbol, currency, per-gram value and timestamp for each metal, then writes the snapshot to D1 only when all four pass. One refresh uses four provider requests, and a 10-minute cooldown keeps the app under its 100-requests/hour Free-plan allowance. The customer page reads cached values and displays provider attribution. The owner separately controls the shop's business rate.”
 
-Do not say the app streams second-by-second market prices. The provider documents a no-charge allowance for the first 100 requests/month and a maximum 60-second data delay. However, its Terms require an active subscription for commercial publication, and its FAQ says choosing the Free plan automatically cancels the subscription. Therefore this project blocks refresh and public display until an eligible active paid plan is confirmed and the owner sets the Worker secret METALS_DEV_COMMERCIAL_USE_ENABLED=true. MCX/IBJA authority rates are documented as paid-plan data from 1 January 2027.
+The provider's Free plan permits commercial display with a visible attribution link. Its Terms say prices are not an official benchmark and are supplied without accuracy or availability warranties; do not describe them as official IBJA/MCX authority prices or a guaranteed shop quotation. The Terms also prohibit redistributing raw or derived data through another API/feed without a separate agreement.
 
 ## 6. Explain customer stories and privacy
 
@@ -124,7 +123,7 @@ Interview answer:
 | Wrangler | Cloudflare development/deploy CLI | Local Worker, migrations and deployment |
 | Playwright | Browser automation framework | End-to-end and responsive tests |
 | GitHub Actions | Automated repository workflows | CI and CodeQL |
-| Metals.Dev API | External precious-metal spot data | Market reference rates |
+| GoldAPI.dev API | External precious-metal spot data | Market reference rates |
 
 ## 9. Common technical interview questions
 
