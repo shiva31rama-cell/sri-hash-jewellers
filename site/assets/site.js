@@ -4,7 +4,7 @@ function readSavedDesigns() {
   try { const value=JSON.parse(localStorage.getItem("sri-hash-saved-designs")||"[]");return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==="string"))].slice(0,100):[]; }
   catch { return []; }
 }
-const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], marketRatesEnabled: false, marketRatesUpdatedAt: "", customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], marketRatesEnabled: false, marketRatesUpdatedAt: "", customerStories: [], customerStoryStats: {}, category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
 let visitorKey = "";
 
 async function api(path, options = {}) {
@@ -493,7 +493,7 @@ function applyPublicLanguage(language) {
   renderServices();
   renderLocations();
   renderGallery();
-  renderCustomerStories({stories:state.customerStories,stats:{}});
+  renderCustomerStories({stories:state.customerStories,stats:state.customerStoryStats});
   renderMarketRates({enabled:state.marketRatesEnabled,rates:state.marketRates,updatedAt:state.marketRatesUpdatedAt});
 }
 
@@ -563,6 +563,7 @@ async function init() {
   state.marketRatesEnabled=Boolean(marketRates.enabled);
   state.marketRatesUpdatedAt=marketRates.updatedAt||"";
   state.customerStories=customerStories.stories||[];
+  state.customerStoryStats=customerStories.stats||{};
   renderCategories();
   renderProducts();
   renderServices();
