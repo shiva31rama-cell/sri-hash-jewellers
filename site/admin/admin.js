@@ -48,16 +48,16 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [], metalAccounts: [], metalMovements: [], karigars: [], karigarJobs: [], repairs: [], businessReports: null };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
-  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],
+  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["metal-stock","Metal stock","gem"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],["karigars","Karigars","tool"],["jobs","Karigar jobs","layers"],["repairs","Repairs","package"],["business-reports","Business reports","chart"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
-const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
+const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -1206,6 +1206,54 @@ function bindRepairs(){
  root.querySelectorAll("[data-repair-status]").forEach(sel=>sel.addEventListener("change",async()=>{if(!sel.value)return;const id=sel.dataset.repairStatus,before=sel.value;sel.disabled=true;try{await api("admin/business/repairs/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status:before})});const d=await api("admin/business/repairs");state.repairs=d.repairs||[];navigate("repairs");notify("Repair status updated.");}catch(err){notify(err.message);sel.disabled=false;sel.value="";}}));
 }
 
+
+async function loadBusinessReports(from,to){
+ const query=new URLSearchParams({from,to});
+ state.businessReports=await api("admin/business/reports?"+query.toString());
+}
+function renderBusinessReports(){
+ const data=state.businessReports||{sales:{},purchases:{},expenses:{},metalMovements:[],currentStock:[]};
+ const moneyValue=value=>businessMoney(value||0);
+ return pageHeader("BUSINESS & INSIGHTS / REPORTS","Business reports","Date-filtered sales, purchases, expenses, fine-metal movements and current inventory. Totals use posted transactions only.")+
+ '<section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">REPORT FILTER</span><h2>Choose report period</h2></div><button type="button" class="action-btn" id="biz-report-export">Export CSV</button></div><div class="panel-body"><form id="biz-report-filter" class="form-grid">'+
+ '<label class="field"><span>From</span><input name="from" type="date" required value="'+esc(data.from||new Date().toISOString().slice(0,8)+"01")+'"></label>'+
+ '<label class="field"><span>To</span><input name="to" type="date" required value="'+esc(data.to||new Date().toISOString().slice(0,10))+'"></label>'+
+ '<div class="form-actions span-two"><button type="submit" class="primary-btn">Apply report filter</button><span id="biz-report-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<div class="business-overview-grid">'+
+ '<article><span>Sales</span><strong>'+moneyValue(data.sales.total)+'</strong><small>'+Number(data.sales.count||0)+' invoices</small></article>'+
+ '<article><span>Purchases</span><strong>'+moneyValue(data.purchases.total)+'</strong><small>'+Number(data.purchases.count||0)+' receipts</small></article>'+
+ '<article><span>Expenses</span><strong>'+moneyValue(data.expenses.total)+'</strong><small>'+Number(data.expenses.count||0)+' entries</small></article>'+
+ '<article><span>Sales less purchases & expenses</span><strong>'+moneyValue(Number(data.sales.total||0)-Number(data.purchases.total||0)-Number(data.expenses.total||0))+'</strong><small>Cash-flow comparison, not accounting profit</small></article></div>'+
+ '<section class="panel"><div class="panel-head"><h2>Daily sales</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Invoices</th><th>Sales</th><th>Paid</th></tr></thead><tbody>'+
+ ((data.sales.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td><td>'+moneyValue(x.paid)+'</td></tr>').join("")||'<tr><td colspan="4">No sales in this period.</td></tr>')+
+ '</tbody></table></div></section>'+
+ '<div class="grid-two"><section class="panel"><div class="panel-head"><h2>Purchases</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Receipts</th><th>Total</th><th>Paid</th></tr></thead><tbody>'+
+ ((data.purchases.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td><td>'+moneyValue(x.paid)+'</td></tr>').join("")||'<tr><td colspan="4">No purchases.</td></tr>')+
+ '</tbody></table></div></section><section class="panel"><div class="panel-head"><h2>Expenses</h2></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Entries</th><th>Total</th></tr></thead><tbody>'+
+ ((data.expenses.byDay||[]).map(x=>'<tr><td>'+businessDate(x.day)+'</td><td>'+x.count+'</td><td>'+moneyValue(x.total)+'</td></tr>').join("")||'<tr><td colspan="3">No expenses.</td></tr>')+
+ '</tbody></table></div></section></div>'+
+ '<section class="panel"><div class="panel-head"><h2>Fine-metal movement totals</h2></div><div class="table-wrap"><table><thead><tr><th>Metal</th><th>Purity</th><th>Net movement</th></tr></thead><tbody>'+
+ ((data.metalMovements||[]).map(x=>'<tr><td>'+esc(nice(x.metal_type))+'</td><td>'+x.purity_ppt+' ppt</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td></tr>').join("")||'<tr><td colspan="3">No fine-metal movements in this period.</td></tr>')+
+ '</tbody></table></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Current inventory snapshot</h2></div><div class="table-wrap"><table><thead><tr><th>Metal</th><th>Pieces</th><th>Weight</th></tr></thead><tbody>'+
+ ((data.currentStock||[]).map(x=>'<tr><td>'+esc(nice(x.metal_type))+'</td><td>'+Number(x.pieces||0)+'</td><td>'+Number(x.weightGrams||0).toFixed(3)+' g</td></tr>').join("")||'<tr><td colspan="3">No inventory items.</td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindBusinessReports(){
+ const f=$("#biz-report-filter"),status=$("#biz-report-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await loadBusinessReports(v.from,v.to);navigate("business-reports");}catch(err){status.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ $("#biz-report-export")?.addEventListener("click",()=>{
+  const d=state.businessReports;if(!d)return;
+  const rows=[["Type","Date","Count","Total INR","Paid INR"]];
+  for(const x of d.sales.byDay||[])rows.push(["Sales",x.day,x.count,x.total,x.paid]);
+  for(const x of d.purchases.byDay||[])rows.push(["Purchases",x.day,x.count,x.total,x.paid]);
+  for(const x of d.expenses.byDay||[])rows.push(["Expenses",x.day,x.count,x.total,""]);
+  const csv=rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const link=document.createElement("a");link.href=url;link.download="sri-hash-business-report-"+d.from+"-to-"+d.to+".csv";document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+ });
+}
+
 async function renderPage() {
   const title=NAV.find(item=>item[0]===state.page)?.[1]||"Overview";
   $("#current-page-title").textContent=title;
@@ -1241,6 +1289,7 @@ async function renderPage() {
     if(state.page==="karigars") { const d=await api("admin/business/karigars");state.karigars=d.karigars||[];content.innerHTML=renderKarigars();bindKarigars(); }
     if(state.page==="jobs") { await Promise.all([loadKarigarData(),loadMetalData()]);content.innerHTML=renderJobs();bindJobs(); }
     if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
+    if(state.page==="business-reports") { const now=new Date().toISOString().slice(0,10);await loadBusinessReports(now.slice(0,8)+"01",now);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
