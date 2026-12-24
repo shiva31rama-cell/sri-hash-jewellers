@@ -213,7 +213,7 @@ async function testCustomer(browser) {
     await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
     if (width <= 740) {
       await page.locator("#mobile-quick-nav a[href='#home']").click();
-    } else if (width <= 820) {
+    } else if (width <= 1100) {
       await page.locator(".menu-toggle").click();
       await page.locator("#main-nav a[href='#home']").click();
     } else {
