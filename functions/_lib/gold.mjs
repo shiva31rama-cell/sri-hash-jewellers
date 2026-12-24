@@ -101,9 +101,10 @@ export function calculateGoldBill(input,profile={}){
   const extraInput=Array.isArray(input.extraFields)?input.extraFields:[];
   if(extraInput.length>12)throw new Error("A bill can contain no more than 12 additional fields.");
   const extraFields=extraInput.map(field=>({
-    label:clean(field?.label,80),
-    value:clean(field?.value,500)
+    label:clean(field?.label,100),
+    value:clean(field?.value,1500)
   })).filter(field=>field.label);
+  const customerNotes=clean(input.customerNotes||"",3000);
   const upiReference=clean(input.upiReference||"",100);
   const paymentNote=clean(input.paymentNote||"",300);
   const defaultGrades={375:"9K (375)",585:"14K (585)",750:"18K (750)",833:"20K (833)",916:"22K (916)",958:"23K (958)",995:"24KS (995)",999:"24KF (999)"};
@@ -122,7 +123,8 @@ export function calculateGoldBill(input,profile={}){
     taxableValue,gstEnabled,grandTotal,documentKind,
     cashPaid,upiPaid,otherPaid,totalPaid,balanceDue,paymentStatus,upiReference,paymentNote,extraFields,
     rateUpdatedAt:clean(input.rateUpdatedAt||"",40),
-    rateSourceNote:clean(input.rateSourceNote||"",200),imageMediaId:clean(input.imageMediaId||"",80),notes:clean(input.notes||"",1200)};
+    rateSourceNote:clean(input.rateSourceNote||"",200),imageMediaId:clean(input.imageMediaId||"",80),
+    customerNotes,notes:clean(input.notes||"",1200)};
 }
 export function financialYearInfo(date=new Date()){
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit"}).formatToParts(date);
