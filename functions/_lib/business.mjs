@@ -34,7 +34,7 @@ function money(value) { return Number(value || 0) / 100; }
 function grams(value) { return Number(value || 0) / 1000; }
 function indiaDate(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());}
 function code(prefix) {
-  return prefix + "-" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
+  return prefix + "-" + indiaDate().slice(2).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
 }
 async function rows(statement) {
   const result = await statement.all();
@@ -463,17 +463,17 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
   if(path.startsWith("admin/business/karigar-jobs/")&&path.endsWith("/return")&&method==="POST"){
     const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000),returned=mg(input.returnedWeight,"Returned metal weight"),wastage=mg(input.wastageWeight,"Wastage weight"),status=text(input.status,20)||"in_progress";
     if(!["in_progress","returned","completed"].includes(status))return fail("Choose in progress, returned or completed.",400,"VALIDATION_ERROR");
-    const job=await env.DB.prepare("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,status FROM business_karigar_jobs WHERE id=?").bind(id).first();
+    const job=await env.DB.prepare("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,wastage_mg,status FROM business_karigar_jobs WHERE id=?").bind(id).first();
     if(!job)return fail("Karigar job not found.",404,"NOT_FOUND");
     if(!job.metal_account_id)return fail("This job has no linked metal stock account.",409,"METAL_ACCOUNT_MISSING");
     const totalReturned=Number(job.metal_returned_mg)+returned;
-    const totalWastage=wastage||Number(0);
+    const totalWastage=Number(job.wastage_mg||0)+wastage;
     if(returned<=0)return fail("Enter a returned metal weight greater than zero.",400,"VALIDATION_ERROR");
-    if(totalReturned>Number(job.metal_issued_mg))return fail("Returned weight cannot exceed the issued weight.",400,"INVALID_METAL_RETURN");
-    if(status==="completed"&&totalReturned+totalWastage!==Number(job.metal_issued_mg))return fail("To complete the job, cumulative returned weight plus wastage must equal issued weight.",400,"METAL_RECONCILIATION_REQUIRED");
+    if(totalReturned+totalWastage>Number(job.metal_issued_mg))return fail("Returned weight plus recorded wastage cannot exceed the issued weight.",400,"INVALID_METAL_RECONCILIATION");
+    if(status==="completed"&&totalReturned+totalWastage!==Number(job.metal_issued_mg))return fail("To complete the job, cumulative returned weight plus cumulative wastage must equal issued weight.",400,"METAL_RECONCILIATION_REQUIRED");
     const now=nowIso();
     const results=await env.DB.batch([
-      env.DB.prepare("UPDATE business_karigar_jobs SET metal_returned_mg=metal_returned_mg+?,wastage_mg=?,status=?,updated_at=? WHERE id=? AND status IN ('assigned','in_progress','returned') AND metal_returned_mg+?<=metal_issued_mg").bind(returned,totalWastage,status,now,id,returned),
+      env.DB.prepare("UPDATE business_karigar_jobs SET metal_returned_mg=metal_returned_mg+?,wastage_mg=wastage_mg+?,status=?,updated_at=? WHERE id=? AND status IN ('assigned','in_progress','returned') AND metal_returned_mg+?+wastage_mg+?<=metal_issued_mg").bind(returned,wastage,status,now,id,returned,wastage),
       env.DB.prepare("UPDATE business_metal_accounts SET on_hand_mg=on_hand_mg+?,updated_at=? WHERE id=? AND changes()>0").bind(returned,now,job.metal_account_id),
       env.DB.prepare("INSERT INTO business_metal_movements(id,account_id,movement_type,weight_mg_delta,reference_type,reference_id,note,actor_admin_id,created_at) SELECT ?,?,'karigar_return',?,'karigar_job',?,?,?,? WHERE changes()>0").bind(newId("mtm"),job.metal_account_id,returned,id,"Returned from job "+job.job_number,admin?.id||"",now),
       audit(env,admin,"karigar_job.metal_returned","karigar_job",id,{returnedMg:returned,wastageMg:totalWastage,status})
