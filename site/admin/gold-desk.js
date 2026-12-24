@@ -182,16 +182,16 @@
       '<label class="field span-two"><span>Rate source / note</span><input name="rateSourceNote" maxlength="200" placeholder="Where and when the rate was verified"></label>'+
       '<label class="field"><span>Bill layout · choose 1 of 10</span><select name="billTemplate" id="gold-bill-template">'+
       '<option value="classic">01 · Classic jewellery</option><option value="royal">02 · Royal gold</option><option value="minimal">03 · Minimal clean</option><option value="ledger">04 · Detailed ledger</option><option value="product">05 · Product showcase</option><option value="hallmark">06 · Hallmark certificate style</option><option value="compact">07 · Compact receipt</option><option value="heritage">08 · Heritage frame</option><option value="modern">09 · Modern business</option><option value="premium">10 · Premium signature</option></select></label>'+
-      '<label class="field"><span>Item photos · up to 6</span><input id="gold-bill-photos" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple capture="environment"><small class="field-help">Take a photo or choose up to six images for this bill. Each photo max 8 MB. Secure storage must be connected before uploads can be saved.</small></label>'+
-      '<div id="gold-photo-preview" class="gold-photo-preview span-two" aria-live="polite"></div>'+
-      '<label class="field span-two"><span>Private owner note</span><textarea name="notes" maxlength="1200" rows="2"></textarea></label>'+
+      '<section class="panel editor-panel span-two" id="gold-photo-section"><div class="panel-head"><div><h2>Bill photographs</h2><small>Attach up to six private item images</small></div><span class="pill" id="gold-photo-count">0 / 6</span></div><div class="panel-body"><label class="field"><span>Choose item photos</span><input id="gold-bill-photos" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple><small class="field-help">Select up to six JPG, PNG, WEBP or AVIF photos. Maximum 8 MB each. Photos are stored privately in R2 and only appear inside this owner/customer bill.</small></label><div id="gold-photo-preview" class="gold-photo-preview" aria-live="polite"></div></div></section>'+
+      '<label class="field span-two"><span>Customer-facing note / special instructions</span><textarea name="customerNotes" maxlength="3000" rows="3" placeholder="Write any additional details you want printed on the customer copy — delivery instructions, exchange terms, product notes, agreed conditions, or other wording."></textarea></label>'+
+      '<label class="field span-two"><span>Private owner note · never printed on the customer copy</span><textarea name="notes" maxlength="1200" rows="2" placeholder="Internal note for your team only."></textarea></label>'+
       '<section class="panel editor-panel span-two" id="gold-payment-fields"><div class="panel-head"><h2>Payment received</h2><small>Record money received manually; this does not collect online payments.</small></div><div class="form-grid">'+
       '<label class="field"><span>Cash received · ₹</span><input name="cashPaid" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field"><span>UPI received · ₹</span><input name="upiPaid" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field"><span>Other payment · ₹</span><input name="otherPaid" type="number" min="0" step="0.01" value="0"></label>'+
       '<label class="field"><span>UPI transaction reference</span><input name="upiReference" maxlength="100" placeholder="Optional UPI reference"></label>'+
       '<label class="field span-two"><span>Payment note</span><input name="paymentNote" maxlength="300" placeholder="Optional payment details"></label></div></section>'+
-      '<section class="panel editor-panel span-two" id="gold-extra-fields-section"><div class="panel-head"><h2>Additional bill fields</h2><button class="secondary-btn" id="gold-add-extra-field" type="button">Add field +</button></div><div class="panel-body"><div id="gold-extra-fields" class="form-grid"></div><small class="field-help">Add owner-defined details such as exchange weight, order reference, delivery commitment or other agreed notes. These are printed on the bill.</small></div></section>'+
+      '<section class="panel editor-panel span-two" id="gold-extra-fields-section"><div class="panel-head"><div><h2>Custom bill details</h2><small>Write your own labels and multi-line values</small></div><button class="secondary-btn" id="gold-add-extra-field" type="button">Add custom detail +</button></div><div class="panel-body"><div id="gold-extra-fields" class="form-grid"></div><small class="field-help">Add up to 12 owner-defined details in your own words: exchange details, old-gold deductions, order references, delivery commitments, stone descriptions, repair notes, custom terms or anything agreed with the customer. Each value supports multiple lines and is included in the saved bill and PDF.</small></div></section>'+
       '<div class="gold-tax-panel span-two"><label class="checkline"><input type="checkbox" name="gstEnabled" id="gold-gst-enabled"> Create GST tax invoice (registered businesses only)</label>'+
       '<div id="gold-tax-fields" hidden class="form-grid">'+
       '<label class="field"><span>Recipient GSTIN · if registered</span><input name="customerGstin" maxlength="15"></label>'+
@@ -231,21 +231,49 @@
     const values=fieldValues(form);
     values.documentKind="customer_bill";
     button.disabled=true;status.textContent="Saving bill snapshot…";
+    let uploadedPhotoIds=[];
     try {
       const photos=[...($("#gold-bill-photos")?.files||[])];
       if(photos.length>6) throw new Error("A bill can contain up to six photos.");
+      for(const photo of photos){
+        if(!["image/jpeg","image/png","image/webp","image/avif"].includes(photo.type)) throw new Error("Use JPG, PNG, WEBP or AVIF for bill photographs.");
+        if(photo.size>8*1024*1024) throw new Error("Each bill photograph must be 8 MB or smaller.");
+      }
       if(photos.length){
+        status.textContent="Uploading "+photos.length+" private bill photograph(s) to R2…";
         const upload=window.SriHashPrepareMediaUpload?await window.SriHashPrepareMediaUpload(photos):(()=>{const data=new FormData();photos.forEach(photo=>data.append("files",photo));return data;})();
         const result=await api("admin/gold-bill-photo",{method:"POST",body:upload});
-        values.imageMediaIds=(result.media||[]).map(item=>item.mediaId);
-        values.imageMediaId=values.imageMediaIds[0]||"";
+        uploadedPhotoIds=(result.media||[]).map(item=>item.mediaId);
+        values.imageMediaIds=uploadedPhotoIds;
+        values.imageMediaId=uploadedPhotoIds[0]||"";
+        if(uploadedPhotoIds.length!==photos.length) throw new Error("Not all selected photographs were stored. The bill was not created.");
       }
+      status.textContent="Saving bill calculations and customer details…";
       const result=await api("admin/gold-bills",{method:"POST",body:JSON.stringify(values)});
       status.textContent="Saved "+result.bill.billNumber+".";
       notify("Customer bill saved privately.");
+      const photoInput=$("#gold-bill-photos");
+      if(photoInput)photoInput.value="";
+      renderBillPhotoPreviews();
       await loadBills();renderBill(result.bill);
-    } catch(error){status.textContent=error.message;notify(error.message);}
+    } catch(error){
+      if(uploadedPhotoIds.length){
+        await Promise.allSettled(uploadedPhotoIds.map(id=>api("admin/media/"+encodeURIComponent(id),{method:"DELETE"})));
+      }
+      status.textContent=error.message;notify(error.message);
+    }
     finally{button.disabled=false;setTaxState();}
+  }
+  function renderBillPhotoPreviews() {
+    const input=$("#gold-bill-photos"),host=$("#gold-photo-preview"),count=$("#gold-photo-count");
+    if(!input||!host)return;
+    host.querySelectorAll("img[data-object-url]").forEach(image=>URL.revokeObjectURL(image.dataset.objectUrl));
+    const files=[...input.files||[]];
+    if(count)count.textContent=files.length+" / 6";
+    host.innerHTML=files.map((file,index)=>{
+      const objectUrl=URL.createObjectURL(file);
+      return '<figure class="gold-photo-thumb"><img data-object-url="'+esc(objectUrl)+'" src="'+esc(objectUrl)+'" alt="'+esc(file.name)+'"><figcaption><span>'+esc(file.name)+'</span><button type="button" data-remove-bill-photo="'+index+'" aria-label="Remove '+esc(file.name)+'">Remove</button></figcaption></figure>';
+    }).join("")||(input.dataset.billMode==="true"?'<p class="field-help">No photographs selected. You can attach up to six images.</p>':"");
   }
   function downloadBlob(blob, filename) {
     const url=URL.createObjectURL(blob),anchor=document.createElement("a");
@@ -316,7 +344,7 @@
     const metalLabel=b.metalLabel||({gold:"Gold",silver:"Silver",platinum:"Platinum",palladium:"Palladium"}[b.metalType||"gold"]);
     const tax=b.gstEnabled?(b.gstMode==="inter"?row("IGST · 3%",rupees(b.gstIgst)):row("CGST · 1.5%",rupees(b.gstCgst))+row("SGST · 1.5%",rupees(b.gstSgst))):"";
     host.hidden=false;
-    host.innerHTML='<div class="invoice-toolbar"><strong>'+esc(b.billNumber)+'</strong><div><button class="secondary-btn" id="gold-close">Close</button> <button class="secondary-btn" id="gold-image">Save image</button> <button class="primary-btn" id="gold-print">Print / Save PDF</button></div></div>'+
+    host.innerHTML='<div class="invoice-toolbar"><strong>'+esc(b.billNumber)+'</strong><div><button class="secondary-btn" id="gold-close">Close</button> <button class="secondary-btn" id="gold-image">Save image</button> <button class="secondary-btn" id="gold-print">Print</button> <button class="primary-btn" id="gold-pdf">Download PDF</button></div></div>'+
       (b.documentKind==="customer_bill"&&b.status==="issued"&&Number(b.balanceDue)>0?'<form id="gold-record-payment" class="panel form-grid" data-bill-id="'+esc(b.id)+'"><strong class="span-two">Record another payment · Outstanding '+rupees(b.balanceDue)+'</strong><label class="field"><span>Method</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Amount · ₹</span><input name="amount" type="number" min="0.01" max="'+Number(b.balanceDue)+'" step="0.01" required></label><label class="field"><span>Reference</span><input name="reference" maxlength="100"></label><label class="field"><span>Note</span><input name="note" maxlength="300"></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save payment</button></div></form>':'')+
       '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'" style="--invoice-brand-primary:'+esc(b.businessBrandPrimaryColor||"#233b32")+';--invoice-brand-accent:'+esc(b.businessBrandAccentColor||"#b79a62")+'"><header class="invoice-heading"><div class="invoice-business-block">'+(b.businessLogoUrl?'<img class="invoice-business-logo" src="'+esc(b.businessLogoUrl)+'" alt="'+esc(b.businessName||"Business")+' logo">':"")+'<div class="invoice-business-copy"><p class="eyebrow">'+esc(b.businessBrandSubtitle||"JEWELLERS")+'</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessEmail?'<p>'+esc(b.businessEmail)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div></div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":b.documentKind==="customer_bill"?"CUSTOMER BILL":metalLabel.toUpperCase()+" VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
       ((b.imageUrls&&b.imageUrls.length)?'<div class="invoice-photo-grid">'+b.imageUrls.slice(0,6).map((url,index)=>'<figure><img src="'+esc(url)+'" alt="Jewellery item view '+(index+1)+'"><figcaption>View '+(index+1)+'</figcaption></figure>').join("")+'</div>':(b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item">':""))+
@@ -326,13 +354,14 @@
       '<div class="invoice-total"><span>'+esc(b.gstEnabled?"INVOICE TOTAL":b.documentKind==="customer_bill"?"CUSTOMER BILL TOTAL":"VALUATION ESTIMATE")+'</span><b>'+rupees(b.grandTotal)+'</b></div>'+
       '<div class="invoice-section-title">PAYMENT SUMMARY</div>'+row("Cash received",rupees(b.cashPaid||0))+row("UPI received",rupees(b.upiPaid||0))+row("Other payment",rupees(b.otherPaid||0))+row("Total paid",rupees(b.totalPaid||0))+row("Balance due",rupees(b.balanceDue??b.grandTotal))+row("Payment status",b.paymentStatus||"unpaid")+(b.upiReference?row("UPI reference",b.upiReference):"")+
       ((b.payments&&b.payments.length)?'<div class="invoice-section-title">PAYMENT ENTRIES</div>'+b.payments.map(payment=>row(String(payment.method||"other").replace(/_/g," ").toUpperCase()+" · "+dateText(payment.received_at),rupees(payment.amount)+(payment.reference?" · Ref: "+payment.reference:"")+(payment.note?" · "+payment.note:""))).join(""):"")+
-      ((b.extraFields&&b.extraFields.length)?'<div class="invoice-section-title">ADDITIONAL DETAILS</div>'+b.extraFields.map(field=>row(field.label,field.value)).join(""):"")+((!b.metalType||b.metalType==="gold")&&b.huid?row("Owner-entered HUID",b.huid):"")+
-      '<p class="invoice-disclaimer">'+esc(b.disclaimer)+'</p>'+(b.rateSourceNote?'<p class="invoice-disclaimer">Rate source: '+esc(b.rateSourceNote)+'</p>':"")+(b.notes?'<p class="invoice-disclaimer">Owner note: '+esc(b.notes)+'</p>':"")+
+      ((b.extraFields&&b.extraFields.length)?'<div class="invoice-section-title">CUSTOM DETAILS</div>'+b.extraFields.map(field=>row(field.label,field.value)).join(""):"")+(b.customerNotes?'<div class="invoice-section-title">ADDITIONAL CUSTOMER NOTES</div>'+row("Notes / instructions",b.customerNotes):"")+((!b.metalType||b.metalType==="gold")&&b.huid?row("Owner-entered HUID",b.huid):"")+
+      '<p class="invoice-disclaimer">'+esc(b.disclaimer)+'</p>'+(b.rateSourceNote?'<p class="invoice-disclaimer">Rate source: '+esc(b.rateSourceNote)+'</p>':"")+
       '<div class="invoice-signature"><span>Authorised signatory</span><div></div></div><footer>'+esc(b.businessName||"SRI HASH Jewellers")+' · Generated in owner portal</footer></article>';
     $("#gold-close").addEventListener("click",()=>{host.hidden=true;});
     $("#gold-record-payment")?.addEventListener("submit",recordPayment);
     $("#gold-image").addEventListener("click",exportBillImage);
-    $("#gold-print").addEventListener("click",()=>{document.body.classList.add("printing-gold");window.print();setTimeout(()=>document.body.classList.remove("printing-gold"),1000);});
+    $("#gold-print").addEventListener("click",printBill);
+    $("#gold-pdf").addEventListener("click",exportBillPdf);
     host.scrollIntoView({behavior:"smooth",block:"start"});
   }
   async function viewBill(id) {try{const result=await api("admin/gold-bills/"+encodeURIComponent(id));renderBill(result.bill);}catch(error){notify(error.message);}}
@@ -350,6 +379,66 @@
       const anchor=document.createElement("a");anchor.href=url;anchor.download="sri-hash-metal-bills.csv";anchor.click();URL.revokeObjectURL(url);
     }).catch(error=>notify(error.message));
   }
+  function printBill() {
+    const title=document.title;
+    const billNumber=$("#gold-bill-preview .invoice-toolbar strong")?.textContent||"SRI HASH customer bill";
+    document.title="SRI HASH "+billNumber;
+    document.body.classList.add("printing-gold");
+    window.print();
+    window.setTimeout(()=>{
+      document.body.classList.remove("printing-gold");
+      document.title=title;
+    },1000);
+  }
+  function loadExternalScript(src, ready) {
+    if(ready())return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      const existing=[...document.scripts].find(script=>script.src===src);
+      const script=existing||document.createElement("script");
+      const finish=()=>ready()?resolve():reject(new Error("PDF library loaded without its expected API."));
+      script.addEventListener("load",finish,{once:true});
+      script.addEventListener("error",()=>reject(new Error("Could not load the PDF export library.")),{once:true});
+      if(!existing){script.src=src;script.async=true;script.crossOrigin="anonymous";document.head.appendChild(script);}
+    });
+  }
+  async function exportBillPdf() {
+    const paper=$("#gold-bill-preview .invoice-paper");
+    const button=$("#gold-pdf");
+    if(!paper){notify("Open a saved bill before exporting its PDF.");return;}
+    const billNumber=$("#gold-bill-preview .invoice-toolbar strong")?.textContent||"sri-hash-bill";
+    const filename=("sri-hash-"+billNumber).replace(/[^a-z0-9_-]+/gi,"-")+".pdf";
+    if(button){button.disabled=true;button.textContent="Preparing PDF…";}
+    try{
+      await loadExternalScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",()=>typeof window.html2canvas==="function");
+      await loadExternalScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",()=>Boolean(window.jspdf?.jsPDF));
+      const canvas=await window.html2canvas(paper,{scale:1.7,useCORS:true,allowTaint:false,backgroundColor:"#ffffff",imageTimeout:15000,logging:false,windowWidth:Math.max(paper.scrollWidth,900)});
+      const PDF=window.jspdf.jsPDF;
+      const pdf=new PDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
+      pdf.setProperties({title:"SRI HASH "+billNumber,subject:"Customer bill",creator:"SRI HASH Jewellers owner workspace"});
+      const margin=8,pageWidth=210,pageHeight=297,usableWidth=pageWidth-margin*2,usableHeight=pageHeight-margin*2;
+      const sourcePageHeight=Math.max(1,Math.floor(canvas.width*usableHeight/usableWidth));
+      for(let offset=0,pageIndex=0;offset<canvas.height;offset+=sourcePageHeight,pageIndex++){
+        const sliceHeight=Math.min(sourcePageHeight,canvas.height-offset);
+        const pageCanvas=document.createElement("canvas");
+        pageCanvas.width=canvas.width;pageCanvas.height=sliceHeight;
+        const context=pageCanvas.getContext("2d");
+        if(!context)throw new Error("The browser could not prepare the bill PDF image.");
+        context.fillStyle="#ffffff";context.fillRect(0,0,pageCanvas.width,pageCanvas.height);
+        context.drawImage(canvas,0,offset,canvas.width,sliceHeight,0,0,canvas.width,sliceHeight);
+        if(pageIndex>0)pdf.addPage();
+        const imageData=pageCanvas.toDataURL("image/jpeg",0.94);
+        const imageHeight=sliceHeight*usableWidth/canvas.width;
+        pdf.addImage(imageData,"JPEG",margin,margin,usableWidth,imageHeight,undefined,"FAST");
+      }
+      pdf.save(filename);
+      notify("PDF downloaded: "+filename);
+    }catch(error){
+      notify("Direct PDF export is unavailable in this browser. Opening the print dialog; choose “Save as PDF”.");
+      printBill();
+    }finally{
+      if(button?.isConnected){button.disabled=false;button.textContent="Download PDF";}
+    }
+  }
   function addExtraField(label="",value="") {
     const host=$("#gold-extra-fields");
     if(!host)return;
@@ -357,7 +446,7 @@
     const row=document.createElement("div");
     row.className="form-grid span-two";
     row.dataset.extraField="true";
-    row.innerHTML='<label class="field"><span>Field label</span><input data-extra-label maxlength="80" value="'+esc(label)+'" placeholder="e.g. Exchange weight"></label><label class="field"><span>Field value</span><input data-extra-value maxlength="500" value="'+esc(value)+'" placeholder="Enter value"></label><div class="form-actions span-two"><button class="action-btn danger" type="button" data-remove-extra-field>Remove field</button></div>';
+    row.innerHTML='<label class="field"><span>Your field title</span><input data-extra-label maxlength="100" value="'+esc(label)+'" placeholder="e.g. Old gold received / Delivery commitment"></label><label class="field span-two"><span>Write the details</span><textarea data-extra-value maxlength="1500" rows="3" placeholder="Write the full details in your own words. Line breaks are preserved on the customer copy.">'+esc(value)+'</textarea></label><div class="form-actions span-two"><button class="action-btn danger" type="button" data-remove-extra-field>Remove detail</button></div>';
     host.appendChild(row);
   }
   async function recordPayment(event) {
@@ -400,11 +489,30 @@
       const button=event.target.closest("[data-remove-extra-field]");
       if(button){button.closest("[data-extra-field]")?.remove();preview();}
     });
-    if(billMode) $("#gold-bill-photos")?.addEventListener("change",event=>{
-      const files=[...event.target.files].slice(0,6),host=$("#gold-photo-preview");
-      if(event.target.files.length>6){notify("Select no more than six photos.");event.target.value="";host.innerHTML="";return;}
-      host.innerHTML=files.map(file=>'<div class="gold-photo-thumb"><img src="'+URL.createObjectURL(file)+'" alt="'+esc(file.name)+'"><span>'+esc(file.name)+'</span></div>').join("");
-    });
+    if(billMode){
+      const photoInput=$("#gold-bill-photos");
+      if(photoInput){
+        photoInput.dataset.billMode="true";
+        photoInput.addEventListener("change",event=>{
+          const files=[...event.target.files||[]];
+          if(files.length>6){notify("Select no more than six photographs for one bill.");event.target.value="";renderBillPhotoPreviews();return;}
+          const oversized=files.find(file=>file.size>8*1024*1024);
+          if(oversized){notify(oversized.name+" is larger than 8 MB. Choose smaller images.");event.target.value="";renderBillPhotoPreviews();return;}
+          renderBillPhotoPreviews();
+        });
+        $("#gold-photo-preview")?.addEventListener("click",event=>{
+          const button=event.target.closest("[data-remove-bill-photo]");
+          if(!button)return;
+          const files=[...photoInput.files||[]],removeIndex=Number(button.dataset.removeBillPhoto);
+          if(!Number.isInteger(removeIndex)||removeIndex<0||removeIndex>=files.length)return;
+          const transfer=new DataTransfer();
+          files.filter((file,index)=>index!==removeIndex).forEach(file=>transfer.items.add(file));
+          photoInput.files=transfer.files;
+          renderBillPhotoPreviews();
+        });
+        renderBillPhotoPreviews();
+      }
+    }
     form.elements.gstEnabled.addEventListener("change",()=>{setTaxState();preview();});
     $("#gold-purity-mode").addEventListener("change",()=>{
       const field=$("#gold-purity-value");
