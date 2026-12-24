@@ -155,6 +155,11 @@ async function testCustomer(browser) {
     "Customer-visible market prices must show the attribution link required by the provider's Free plan.");
   await page.locator("#mobile-quick-nav a[href='#collection']").click();
   await page.locator(".product-card-open").first().waitFor();
+  await page.locator("#public-language-select").selectOption("te");
+  assert.equal((await page.locator("#category-list [data-category='All']").textContent()).trim(),"అన్ని డిజైన్లు");
+  assert.equal((await page.locator(".save-design").first().textContent()).trim(),"సేవ్");
+  await page.locator("#public-language-select").selectOption("en");
+  assert.equal((await page.locator("#category-list [data-category='All']").textContent()).trim(),"All designs");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display), "grid");
