@@ -147,7 +147,7 @@ async function testCustomer(browser) {
   await page.locator(".product-card-open").first().waitFor();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await page.locator(".hero-quick-panel").evaluate(el => getComputedStyle(el).display), "none");
+  assert.equal(await page.locator(".hero-quick-links").evaluate(el => getComputedStyle(el).display), "grid");
   await page.locator("#menu-toggle").click();
   assert.equal(await page.locator("#menu-toggle").getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator("#main-nav").evaluate(el => getComputedStyle(el).display), "flex");
