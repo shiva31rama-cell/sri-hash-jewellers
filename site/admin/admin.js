@@ -48,15 +48,15 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
-  ["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
+  ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","products","gold","bills"];
-const MOBILE_MORE=["gallery","services","locations","custom-orders","market-rates","reviews","media","analytics","settings"];
+const MOBILE_MORE=["gallery","services","locations","custom-orders","market-rates","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -131,7 +131,7 @@ function shell() {
     ["OVERVIEW",["dashboard"]],
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
     ["BILLING",["market-rates","gold","bills"]],
-    ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
+    ["BUSINESS & INSIGHTS",["media","analytics","settings"]]
   ];
   const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
   const mobilePrimary=MOBILE_PRIMARY.map(id=>{const item=NAV.find(row=>row[0]===id);return `<button type="button" data-page="${id}" class="${state.page===id?"active":""}">${iconSvg(item[2])}<span>${item[1]}</span></button>`;}).join("");
@@ -590,7 +590,7 @@ function renderSettings() {
     ["businessName","Public business name",p.businessName,"text"],["brandSubtitle","Brand subtitle",p.brandSubtitle,"text"],["tagline","Tagline",p.tagline,"text"],["primaryPhone","Primary contact number",p.primaryPhone,"tel"],
     ["secondaryPhone","Alternate contact number",p.secondaryPhone,"tel"],["whatsappNumber","WhatsApp number · include country code",p.whatsappNumber,"tel"],["email","Business email",p.email,"email"],
     ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
-    ["googleReviewUrl","Google review request link",p.googleReviewUrl,"url"],["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
+    ["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
     ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
     ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
   ];
@@ -699,47 +699,6 @@ function bindSettingsForm() {
     }
   });
 }
-function renderReviews() {
-  return pageHeader("REPUTATION","Google reviews","Review imported Google feedback, see the public Google review link clicks and refresh the connected Business Profile.")+
-    '<div class="stat-grid"><article class="stat-card"><div class="stat-label">Google review link clicks</div><div class="stat-value" id="review-click-count">—</div><div class="stat-foot">Clicks through this website only</div></article><article class="stat-card"><div class="stat-label">Google reviews on profile</div><div class="stat-value" id="synced-review-count">—</div><div class="stat-foot">Total reported by Google, when connected</div></article><article class="stat-card"><div class="stat-label">Average Google rating</div><div class="stat-value" id="google-average-rating">—</div><div class="stat-foot">Google Business Profile rating</div></article></div>'+
-    '<div class="notice warning">A click on “Write a Google review” does not prove a review was submitted. Google does not return that completion event to this website. Google only exposes the public reviewer profile data they share; anonymous reviewers remain anonymous and private contact details are not supplied.</div>'+
-    '<section class="panel editor-panel"><div class="panel-head"><div><h2>Google Business Profile connection</h2><small id="google-sync-status">Checking connection status…</small></div><button class="primary-btn" id="sync-google-reviews" type="button">Sync Google reviews ↻</button></div><p class="subtle" id="google-sync-note">Review sync requires a verified location, Google API access and owner-authorised OAuth credentials.</p><div class="form-actions"><a class="secondary-btn" href="https://business.google.com/" target="_blank" rel="noopener">Open Google Business Profile ↗</a><a class="secondary-btn" href="https://developers.google.com/my-business/content/prereqs" target="_blank" rel="noopener">Google API access requirements ↗</a></div></section>'+
-    '<section class="panel"><div class="panel-head"><div><h2>Imported Google reviews</h2><small id="google-last-sync">Not synced yet</small></div></div><div class="panel-body" id="google-review-list"><div class="blank-state">Loading saved Google reviews…</div></div></section>';
-}
-function googlePhotoUrl(value) {
-  try { const parsed=new URL(String(value||"")); return parsed.protocol==="https:"?parsed.href:""; } catch { return ""; }
-}
-async function refreshReviews(sync=false) {
-  const result=await api("admin/reviews"+(sync?"?sync=true":""));
-  $("#review-click-count").textContent=Number(result.reviewLinkClicks||0).toLocaleString("en-IN");
-  const cachedReviewCount=Number(result.reviews?.length||0);
-  $("#synced-review-count").textContent=result.connected&&result.totalReviewCount!==null&&result.totalReviewCount!==undefined?Number(result.totalReviewCount).toLocaleString("en-IN"):cachedReviewCount?cachedReviewCount.toLocaleString("en-IN")+" cached":"—";
-  $("#google-average-rating").textContent=result.averageRating!==null&&result.averageRating!==undefined?Number(result.averageRating).toFixed(1)+" / 5":"—";
-  $("#google-sync-status").textContent=result.connected?"Connected · verified Google Business Profile":result.configured?"Credentials present · connection not yet verified":"Not connected";
-  $("#google-sync-note").textContent=result.connectionNote||"No connection details are available.";
-  $("#google-last-sync").textContent=result.syncedAt?"Last synced "+moneyDate(result.syncedAt):"Not synced yet";
-  const target=$("#google-review-list");
-  const reviews=result.reviews||[];
-  target.innerHTML=reviews.length?reviews.map(review=>{
-    let media=[];
-    try { media=JSON.parse(review.media_json||"[]"); } catch {}
-    const avatar=googlePhotoUrl(review.reviewer_photo_url);
-    const avatarHtml=avatar?'<img class="google-review-avatar" src="'+esc(avatar)+'" alt="" loading="lazy">':'<span class="google-review-avatar fallback">G</span>';
-    const mediaHtml=media.map(item=>{
-      const photo=googlePhotoUrl(item.thumbnailUrl),video=googlePhotoUrl(item.videoUrl);
-      if(!photo&&!video)return "";
-      return '<a class="google-review-media" href="'+esc(video||photo)+'" target="_blank" rel="noopener">'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(item.thumbnailLabel||"Google review media")+'" loading="lazy">':'<span>Open review video ↗</span>')+'</a>';
-    }).join("");
-    return '<article class="review-card google-review-card"><div class="review-top"><div class="google-review-author">'+avatarHtml+'<div><strong>'+esc(review.reviewer_name||"Google user")+'</strong><small>'+moneyDate(review.created_at)+'</small></div></div><span class="review-stars">'+("★".repeat(Number(review.rating)||0))+("☆".repeat(5-(Number(review.rating)||0)))+'</span></div><p>'+esc(review.comment||"Rating only — no written comment.")+'</p>'+(mediaHtml?'<div class="google-review-media-list">'+mediaHtml+'</div>':"")+(review.reply?'<div class="google-review-reply"><strong>Business reply</strong><p>'+esc(review.reply)+'</p></div>':"")+'</article>';
-  }).join(""):'<div class="blank-state"><strong>No Google reviews imported yet.</strong><p>'+esc(result.connectionNote||"Connect and sync a verified Business Profile to import real reviews.")+'</p></div>';
-  const button=$("#sync-google-reviews");
-  if(button)button.onclick=async()=>{
-    button.disabled=true;button.textContent="Syncing…";
-    try { await refreshReviews(true); }
-    catch(error) { notify(error.message); }
-    finally { button.disabled=false;button.textContent="Sync Google reviews ↻"; }
-  };
-}
 function renderAnalytics() {
   return `
     ${pageHeader("SITE PERFORMANCE","Website reports","A practical summary of browsing activity, popular catalogue items and customer actions.")}
@@ -819,7 +778,6 @@ async function renderPage() {
       }
     }
     if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
-    if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
     if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }
     content.querySelectorAll("[data-open-page]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.openPage)));
   } catch(error) {
