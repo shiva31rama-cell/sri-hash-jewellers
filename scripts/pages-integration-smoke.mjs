@@ -206,12 +206,15 @@ try {
   assert.equal(await owner.locator(".market-rate-card").count(), 4);
   await owner.locator(".side-nav [data-page='bills']").click();
   await owner.locator("#gold-use-business-rate").waitFor();
+  await owner.locator("#gold-use-business-rate").waitFor();
+  assert.equal(await owner.locator("#gold-rate-basis-label").textContent(), "Gold rate basis");
   await owner.locator("#gold-use-business-rate").click();
   assert.equal(await owner.locator("#gold-bill-form input[name='ratePerGram']").inputValue(), "10000");
   assert.equal(await owner.locator("#gold-bill-form select[name='rateBasis']").inputValue(), "selected_purity",
     "The business rate must preserve its selected-purity basis when copied into a bill.");
   assert.match(await owner.locator("#gold-bill-form input[name='rateSourceNote']").inputValue(), /Owner-approved/);
   await owner.locator("#gold-metal-type").selectOption("silver");
+  assert.equal(await owner.locator("#gold-rate-basis-label").textContent(), "Silver rate basis");
   assert.equal(await owner.locator("#gold-bill-form select[name='purityMode']").inputValue(), "fineness");
   assert.equal(await owner.locator("#gold-bill-form input[name='purityValue']").inputValue(), "999");
   await owner.locator("#gold-use-business-rate").click();

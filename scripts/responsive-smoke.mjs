@@ -263,9 +263,11 @@ async function testAdmin(browser) {
   await page.locator("#page-content .page-head h1").waitFor();
   await page.locator("#gold-bill-form").waitFor();
   assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Metal calculator");
+  assert.equal(await page.locator("#gold-rate-basis-label").textContent(), "Gold rate basis");
   assert.equal(await page.locator("#gold-bill-form input[name='customerName']").isVisible(), false);
   assert.equal(await page.locator("#gold-save-button").isVisible(), false);
   await page.locator("#gold-metal-type").selectOption("silver");
+  assert.equal(await page.locator("#gold-rate-basis-label").textContent(), "Silver rate basis");
   assert.equal(await page.locator("#gold-bill-form select[name='purityMode']").inputValue(), "fineness");
   assert.equal(await page.locator("#gold-bill-form input[name='purityValue']").inputValue(), "999");
   assert.equal(await page.locator("#gold-bill-form input[name='huid']").isVisible(), false);
