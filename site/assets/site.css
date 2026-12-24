@@ -550,3 +550,12 @@ body[data-customer-page] main>.promotion-section{animation:customerPageEnter .24
     width:calc(100% - 20px);
   }
 }
+
+@media(max-width:740px){
+  #analytics-consent.analytics-consent{
+    position:fixed;
+    bottom:calc(128px + env(safe-area-inset-bottom)) !important;
+    max-height:calc(100dvh - 160px);
+    overflow-y:auto;
+  }
+}

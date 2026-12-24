@@ -412,7 +412,7 @@ Migrations are additive. Never reset the production D1 database to install a new
 5. Run tests:
    ```bash
    node --test scripts/gold-calculation.test.mjs
-   node --experimental-default-type=module --test scripts/api-routes.test.mjs
+   node --test scripts/api-routes.test.mjs
    node scripts/responsive-smoke.mjs
    ```
 

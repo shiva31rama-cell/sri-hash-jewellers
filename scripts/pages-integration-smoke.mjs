@@ -82,6 +82,7 @@ try {
   await customer.goto(BASE_URL + "/#/stories", {waitUntil:"networkidle"});
   await customer.locator("#customer-story-grid .empty-state").waitFor();
   assert.equal(await customer.locator("#customer-story-grid .customer-story-card").count(), 0);
+  await customer.goto(BASE_URL + "/#/visit", {waitUntil:"networkidle"});
   assert.deepEqual(customerErrors, [], "Customer storefront should not raise JavaScript errors.");
 
   const owner = await browser.newPage({

@@ -299,7 +299,10 @@ Migrations are additive. Do not reset or recreate the existing production D1 dat
 
 Requirements: Node.js 22+ and npm.
 
-1. Clone the repository and install dependencies.
+1. Clone the repository and install the local toolchain:
+   ```bash
+   npm install --no-save --package-lock=false wrangler@4 playwright
+   ```
 2. Create local-only `.dev.vars` from `.dev.vars.example`.
 3. Apply migrations to isolated local D1:
    ```bash
@@ -312,7 +315,7 @@ Requirements: Node.js 22+ and npm.
 5. Run tests:
    ```bash
    node --test scripts/gold-calculation.test.mjs
-   node --experimental-default-type=module --test scripts/api-routes.test.mjs
+   node --test scripts/api-routes.test.mjs
    node scripts/responsive-smoke.mjs
    ```
 6. The GitHub Actions Worker integration workflow starts a disposable local Worker/D1 instance and uses Playwright to exercise owner/customer flows.
