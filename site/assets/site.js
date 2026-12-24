@@ -273,6 +273,7 @@ function renderCustomerStories(data) {
   const section=$("#customer-stories");
   if(!section)return;
   const stats=data?.stats||{},stories=data?.stories||[];
+  $("#customer-story-stats").hidden=stories.length===0;
   $("#customer-count").textContent=Number(stats.customers||0).toLocaleString("en-IN");
   $("#completed-order-count").textContent=Number(stats.completedOrders||0).toLocaleString("en-IN");
   $("#featured-story-count").textContent=Number(stats.featuredStories||0).toLocaleString("en-IN");
