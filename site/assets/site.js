@@ -411,10 +411,90 @@ function renderHeroShowcase() {
     $("#hero-showcase-caption").textContent="Explore the collection curated by SRI HASH Jewellers.";
   }
 }
+
+const PUBLIC_COPY = [
+  ['.main-nav a[href="#home"]','Home','హోమ్'],
+  ['.main-nav a[href="#collection"]','Designs','డిజైన్లు'],
+  ['.main-nav a[href="#gallery"]','View gallery','గ్యాలరీ చూడండి'],
+  ['.main-nav a[href="#customer-stories"]','Our customers','మా వినియోగదారులు'],
+  ['.main-nav a[href="#services"]','Services','సేవలు'],
+  ['.main-nav a[href="#brand-promotion"]','Our story','మా గురించి'],
+  ['.main-nav .nav-cta','Contact us <span aria-hidden="true">↗</span>','సంప్రదించండి <span aria-hidden="true">↗</span>'],
+  ['.announcement-right a','Contact us','సంప్రదించండి'],
+  ['.hero-copy h1','Jewellery,<br><em>chosen with care.</em>','ఆభరణాలు,<br><em>శ్రద్ధతో ఎంపిక.</em>'],
+  ['.hero-actions .button-light','Explore the collection <span aria-hidden="true">↗</span>','సేకరణను చూడండి <span aria-hidden="true">↗</span>'],
+  ['.hero-actions .text-link','Connect with us <span aria-hidden="true">→</span>','మాతో సంప్రదించండి <span aria-hidden="true">→</span>'],
+  ['.hero-footnote span:last-child','Explore our collection.<br>Connect through our official channels.','మా ఆభరణాల సేకరణను చూడండి.<br>అధికారిక మార్గాల ద్వారా మాతో సంప్రదించండి.'],
+  ['.hero-showcase-footer .showcase-kicker','A CLOSER LOOK','మరింత దగ్గరగా'],
+  ['.hero-showcase-footer a','Explore <span aria-hidden="true">↗</span>','చూడండి <span aria-hidden="true">↗</span>'],
+  ['.hero-quick-links a:nth-child(1) span','Designs','డిజైన్లు'],
+  ['.hero-quick-links a:nth-child(2) span','Gallery','గ్యాలరీ'],
+  ['.hero-quick-links a:nth-child(3) span','Contact','సంప్రదింపు'],
+  ['.intro-strip .eyebrow','A PERSONAL APPROACH','వ్యక్తిగత శ్రద్ధ'],
+  ['.intro-strip .intro-statement','The right piece starts with <em>your story.</em>','మీకు సరిపోయే ఆభరణం <em>మీ కథతో</em> మొదలవుతుంది.'],
+  ['.intro-strip .intro-detail','Browse inspiration, ask questions and tell us what you have in mind. We will help you understand the options before anything is confirmed.','డిజైన్లను పరిశీలించండి, మీ సందేహాలను అడగండి, మీ ఆలోచనలను మాతో పంచుకోండి. నిర్ణయం తీసుకునే ముందు అందుబాటులో ఉన్న ఎంపికలను అర్థం చేసుకోవడంలో మేము సహాయపడతాము.'],
+  ['.promotion-intro .eyebrow','THE SRI HASH EXPERIENCE','శ్రీ హాష్ అనుభవం'],
+  ['.promotion-intro h2','Thoughtful jewellery.<br><em>Personal guidance.</em>','ఆలోచనతో రూపొందిన ఆభరణాలు.<br><em>వ్యక్తిగత మార్గదర్శకం.</em>'],
+  ['.promotion-intro > p:not(.eyebrow)','Explore reference designs, understand the parts of a gold valuation and speak directly with the team. Every selection starts with clear information and a conversation.','నమూనా డిజైన్లను చూడండి, బంగారం విలువ ఎలా లెక్కిస్తారో తెలుసుకోండి, మా బృందంతో నేరుగా మాట్లాడండి. ప్రతి ఎంపిక స్పష్టమైన సమాచారం మరియు సంభాషణతో ప్రారంభమవుతుంది.'],
+  ['.promotion-card:nth-child(1) strong','Explore designs','డిజైన్లను చూడండి'],
+  ['.promotion-card:nth-child(1) small','Browse the reference collection and save pieces to discuss later.','నమూనా సేకరణను పరిశీలించి, తర్వాత చర్చించడానికి డిజైన్లను సేవ్ చేయండి.'],
+  ['.promotion-card:nth-child(2) strong','View the gallery','గ్యాలరీ చూడండి'],
+  ['.promotion-card:nth-child(2) small','See selected photographs and jewellery details from the studio.','మా స్టూడియో నుంచి ఎంపిక చేసిన ఆభరణాల ఫోటోలు, వివరాలను చూడండి.'],
+  ['.promotion-card:nth-child(3) strong','Follow and message us','మమ్మల్ని అనుసరించి సందేశం పంపండి'],
+  ['.promotion-card:nth-child(3) small','Reach the business through WhatsApp and official social channels.','WhatsApp మరియు అధికారిక సామాజిక మాధ్యమాల ద్వారా మమ్మల్ని సంప్రదించండి.'],
+  ['#collection .section-heading .eyebrow','THE COLLECTION','ఆభరణాల సేకరణ'],
+  ['#collection .section-heading h2','Find a style<br><em>that feels like you.</em>','మీకు నచ్చే<br><em>శైలిని ఎంచుకోండి.</em>'],
+  ['#purity .section-heading .eyebrow','PURITY & CUSTOMER CHECKS','నాణ్యత మరియు వినియోగదారుల తనిఖీలు'],
+  ['#purity .section-heading h2','Know the marks.<br><em>Ask the right questions.</em>','హాల్‌మార్క్ గుర్తులను తెలుసుకోండి.<br><em>సరైన ప్రశ్నలు అడగండి.</em>'],
+  ['#market-rates .section-heading .eyebrow','MARKET REFERENCE','మార్కెట్ సూచిక ధరలు'],
+  ['#market-rates .section-heading h2','Precious metal<br><em>market rates.</em>','విలువైన లోహాల<br><em>మార్కెట్ ధరలు.</em>'],
+  ['#customer-stories .section-heading .eyebrow','CUSTOMER CREATIONS','వినియోగదారుల కోసం రూపొందించినవి'],
+  ['#customer-stories .section-heading h2','Designed with our<br><em>customers.</em>','మా వినియోగదారులతో కలిసి<br><em>రూపొందించినవి.</em>'],
+  ['#gallery .section-heading .eyebrow','A CLOSER LOOK','మరింత దగ్గరగా'],
+  ['#gallery .section-heading h2','Details worth<br><em>taking a moment for.</em>','ఒక్క క్షణం ఆగి చూడదగిన<br><em>సున్నితమైన వివరాలు.</em>'],
+  ['#services .section-heading .eyebrow','HOW WE CAN HELP','మేము ఎలా సహాయపడగలం'],
+  ['#services .section-heading h2','Service built around<br><em>your requirements.</em>','మీ అవసరాలకు అనుగుణమైన<br><em>సేవలు.</em>'],
+  ['.approach-copy .eyebrow','A BETTER WAY TO BEGIN','మంచి ప్రారంభం'],
+  ['.approach-copy h2','Clear advice.<br><em>Considered choices.</em>','స్పష్టమైన సలహా.<br><em>ఆలోచనతో కూడిన ఎంపికలు.</em>'],
+  ['.approach-values span:nth-child(1)','Personal attention','వ్యక్తిగత శ్రద్ధ'],
+  ['.approach-values span:nth-child(2)','Transparent discussion','పారదర్శక చర్చ'],
+  ['.approach-values span:nth-child(3)','Customer-led choices','వినియోగదారుల ఎంపికలు'],
+  ['#visit .section-heading .eyebrow','GET IN TOUCH','మాతో సంప్రదించండి'],
+  ['#visit .section-heading h2','Start with a<br><em>conversation.</em>','ఒక మంచి<br><em>సంభాషణతో ప్రారంభించండి.</em>'],
+  ['#whatsapp-link h3','Message our team','మా బృందానికి సందేశం పంపండి'],
+  ['#whatsapp-link p','Ask about designs, details and current availability.','డిజైన్లు, వివరాలు మరియు ప్రస్తుతం అందుబాటులో ఉన్న వాటి గురించి అడగండి.'],
+  ['#instagram-link h3','Follow our updates','మా తాజా విషయాలను అనుసరించండి'],
+  ['#instagram-link p','See jewellery photographs and brand updates.','ఆభరణాల ఫోటోలు మరియు మా బ్రాండ్ తాజా విషయాలను చూడండి.'],
+  ['#facebook-link h3','Connect with us','మాతో అనుసంధానం అవ్వండి'],
+  ['#facebook-link p','See announcements and business updates.','ప్రకటనలు మరియు వ్యాపార తాజా విషయాలను చూడండి.'],
+  ['#youtube-link h3','Watch our videos','మా వీడియోలను చూడండి'],
+  ['#youtube-link p','Explore videos published by SRI HASH Jewellers.','శ్రీ హాష్ జ్యువెలర్స్ ప్రచురించిన వీడియోలను చూడండి.']
+];
+function applyPublicLanguage(language) {
+  const selected=language==="te"?"te":"en";
+  PUBLIC_COPY.forEach(([selector,english,telugu])=>{
+    document.querySelectorAll(selector).forEach(node=>{
+      if(!node.dataset.sriHashEnglish)node.dataset.sriHashEnglish=english;
+      node.innerHTML=selected==="te"?telugu:node.dataset.sriHashEnglish;
+    });
+  });
+  const search=$("#catalog-search");
+  if(search){
+    if(!search.dataset.sriHashEnglishPlaceholder)search.dataset.sriHashEnglishPlaceholder="Search designs";
+    search.placeholder=selected==="te"?"డిజైన్లను వెతకండి":search.dataset.sriHashEnglishPlaceholder;
+  }
+  document.documentElement.lang=selected==="te"?"te-IN":"en-IN";
+  const picker=$("#public-language-select");
+  if(picker)picker.value=selected;
+  localStorage.setItem("sri-hash-public-language",selected);
+}
+
 function setupNavigation() {
   const savedTheme=localStorage.getItem("sri-hash-public-theme")||"forest";
   applyPublicTheme(savedTheme);
   $("#public-theme-select")?.addEventListener("change",event=>applyPublicTheme(event.target.value));
+  applyPublicLanguage(localStorage.getItem("sri-hash-public-language")||"en");
+  $("#public-language-select")?.addEventListener("change",event=>applyPublicLanguage(event.target.value));
   const toggle=$("#menu-toggle"),nav=$("#main-nav");
   toggle?.addEventListener("click",()=>{
     const open=nav.classList.toggle("open");
