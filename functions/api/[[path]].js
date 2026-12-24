@@ -940,7 +940,7 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/gold-bills" && method === "GET") {
       const bills = await rows(env.DB.prepare(
-        "SELECT b.id,b.bill_number,b.bill_type,b.document_kind,b.status,b.customer_name,b.customer_phone,b.item_name,b.net_gold_weight,b.purity_label,b.grand_total,b.created_at,COALESCE((SELECT SUM(p.amount) FROM gold_bill_payments p WHERE p.bill_id=b.id),0) AS total_paid FROM gold_bills b ORDER BY b.created_at DESC LIMIT 200"
+        "SELECT b.id,b.bill_number,b.bill_type,b.document_kind,b.status,b.customer_name,b.customer_phone,b.item_name,b.metal_type,b.net_gold_weight,b.purity_label,b.grand_total,b.created_at,COALESCE((SELECT SUM(p.amount) FROM gold_bill_payments p WHERE p.bill_id=b.id),0) AS total_paid FROM gold_bills b ORDER BY b.created_at DESC LIMIT 200"
       ));
       return json({bills});
     }
@@ -1002,14 +1002,14 @@ async function handleRequest({ request, env }) {
           ?"Tax invoice data prepared from the business registration details configured by the owner. Confirm applicable HSN, invoice particulars and tax treatment with the business tax adviser before issue."
           :calculated.documentKind==="customer_bill"
             ?"CUSTOMER BILL. Verify item description, measured weight, purity, rate, charges and payments with the customer. This document is not a hallmark certificate or assay report."
-            :"NON-TAX GOLD VALUATION ESTIMATE. This is not a GST tax invoice, assay report or hallmark certificate. Actual weight, purity, market rate, making, wastage, stones, availability and final charges must be verified before sale."
+            :"NON-TAX "+calculated.metalLabel.toUpperCase()+" VALUATION ESTIMATE. This is not a GST tax invoice, assay report or hallmark certificate. Actual weight, purity, market rate, making, wastage, stones, availability and final charges must be verified before sale."
       };
       const statements = [
         env.DB.prepare(
-          "INSERT INTO gold_bills(id,bill_number,bill_type,document_kind,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,taxable_value,gst_amount,grand_total,image_media_id,bill_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+          "INSERT INTO gold_bills(id,bill_number,bill_type,document_kind,status,customer_name,customer_phone,item_name,metal_type,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,taxable_value,gst_amount,grand_total,image_media_id,bill_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         ).bind(
           billId,billNumber,billType,calculated.documentKind,"issued",calculated.customerName,calculated.customerPhone,
-          calculated.itemName,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,calculated.rateBasis,
+          calculated.itemName,calculated.metalType,calculated.netMetalWeight,calculated.purityLabel,calculated.finenessPpt,calculated.rateBasis,
           calculated.ratePerGram,calculated.baseGoldValue,calculated.taxableValue,calculated.gstAmount,calculated.grandTotal,
           imageMediaIds[0]||null,JSON.stringify(snapshot),created
         )

@@ -33,7 +33,7 @@ A dynamic jewellery showcase and owner-managed jewellery business workspace buil
 SRI HASH Jewellers has two connected interfaces:
 
 - **Customer website:** read-only catalogue, brand information, approved customer stories, public market-reference cards and direct contact links.
-- **Owner workspace:** private authenticated dashboard for business profile, dynamic branding, catalogue, gallery, media, custom orders, live market-rate refresh, gold valuation and customer bill creation.
+- **Owner workspace:** private authenticated dashboard for business profile, dynamic branding, catalogue, gallery, media, custom orders, live market-rate references and multi-metal customer bill creation for gold, silver, platinum and palladium.
 
 The customer website does not accept appointment, booking, public feedback, payment or checkout submissions. Customers contact the shop through WhatsApp, Instagram, YouTube, phone or email configured by the owner. The owner manually records orders received in-store or through those channels.
 
@@ -65,7 +65,7 @@ Open `/admin/`. Every `/api/admin/*` mutation requires an active owner session.
 | Media library | Upload, preview and manage public images/videos; move files to Trash, restore or permanently delete |
 | Custom orders & stories | Record in-store/WhatsApp custom work, track status, attach photos/videos and publish approved customer stories |
 | Market rates | Refresh provider spot data, set owner business rates and choose which metals are public |
-| Gold calculator | Estimate-only calculation workspace |
+| Metal calculator | Estimate-only calculations for gold, silver, platinum and palladium |
 | Bill creation | Save customer/item bills with photos, templates, payment records and custom fields |
 | Reports | Opt-in first-party page and product activity |
 | Google reviews | Admin-side integration surface; live sync requires Google Business Profile API/OAuth setup |
@@ -118,7 +118,7 @@ These are deliberately separate values:
 - **Spot market reference:** provider-supplied indicative market data.
 - **Business rate:** rate chosen by the owner for the shop's own billing policy.
 
-A saved bill stores its own rate and calculation snapshot. Later market changes never rewrite an existing bill. The Gold Desk offers **Use live spot** and **Use shop rate** buttons to populate the 24K/999 gold rate field, plus a source/timestamp note.
+A saved bill stores its own rate and calculation snapshot. Later market changes never rewrite an existing bill. The Metal Desk offers **Use live spot** and **Use shop rate** buttons for the currently selected metal, plus a source/timestamp note. The bill snapshots store the metal type, applied rate, purity, rate basis and calculation. The legacy database column name `net_gold_weight` is retained for compatibility; the API and invoice expose the generic net-metal meaning.
 
 The customer page labels the displayed figure as a spot reference and explains that final shop prices are confirmed separately. It does not imply that spot data is a guaranteed retail buying/selling price.
 
@@ -146,17 +146,17 @@ The public customer dashboard shows:
 
 Upload story photos/videos first through Media Library, then select the media in the custom-order record. Normal media deletion is blocked while a custom-order record references the asset.
 
-## 5. Gold calculator vs customer bill
+## 5. Metal calculator vs customer bill
 
-### Gold calculator — estimate only
+### Metal calculator — estimate only
 
-The calculator is private to the owner. It does not create a customer, bill number, payment record or tax invoice.
+The calculator is private to the owner. It supports gold, silver, platinum and palladium, and does not create a customer, bill number, payment record or tax invoice.
 
 Calculation inputs:
 1. Gross weight and non-gold deductions.
 2. Net gold weight = gross weight − non-gold weight.
 3. Purity as Touch (%), fineness (ppt) or supported karat.
-4. Rate basis: 24K/999 reference (purity adjusted once) or a rate already matching the selected purity.
+4. Rate basis: a 24K/999 gold reference or a 999 pure-metal reference (purity adjusted once), or a rate already matching the selected purity.
 5. Wastage: none, weight-based percentage or value-based percentage.
 6. Making: per net gram, percentage of metal plus wastage or fixed amount.
 7. Stone, other and hallmarking charges.
@@ -276,6 +276,7 @@ The old public booking and feedback POST routes return HTTP 410. They do not cre
 | `0007_gold_bill_document_kind.sql` | Estimate vs customer bill document kind |
 | `0008_gold_bill_payments.sql` | Normalized payment ledger |
 | `0009_market_rates_custom_orders.sql` | Metal-rate cache/business rates and custom-order/story records |
+| `0010_multi_metal_bills.sql` | Adds a metal type to saved customer bills; existing bills default to gold |
 
 Migrations are additive. Do not reset or recreate the existing production D1 database.
 

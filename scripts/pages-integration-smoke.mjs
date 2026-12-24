@@ -197,6 +197,10 @@ try {
     data: {metal:"gold",businessRate:10000,businessRateBasis:"selected_purity",publicEnabled:true}
   });
   assert.equal(saveBusinessRate.status(), 200);
+  const saveSilverBusinessRate = await owner.request.put(BASE_URL + "/api/admin/market-rates", {
+    data: {metal:"silver",businessRate:95,businessRateBasis:"24k999",publicEnabled:true}
+  });
+  assert.equal(saveSilverBusinessRate.status(), 200);
   await owner.locator(".side-nav [data-page='market-rates']").click();
   await owner.locator("#refresh-market-rates").waitFor();
   assert.equal(await owner.locator(".market-rate-card").count(), 4);
@@ -207,6 +211,16 @@ try {
   assert.equal(await owner.locator("#gold-bill-form select[name='rateBasis']").inputValue(), "selected_purity",
     "The business rate must preserve its selected-purity basis when copied into a bill.");
   assert.match(await owner.locator("#gold-bill-form input[name='rateSourceNote']").inputValue(), /Owner-approved/);
+  await owner.locator("#gold-metal-type").selectOption("silver");
+  assert.equal(await owner.locator("#gold-bill-form select[name='purityMode']").inputValue(), "fineness");
+  assert.equal(await owner.locator("#gold-bill-form input[name='purityValue']").inputValue(), "999");
+  await owner.locator("#gold-use-business-rate").click();
+  assert.equal(await owner.locator("#gold-bill-form input[name='ratePerGram']").inputValue(), "95");
+  assert.equal(await owner.locator("#gold-bill-form select[name='rateBasis']").inputValue(), "24k999");
+  assert.match(await owner.locator("#gold-bill-form input[name='rateSourceNote']").inputValue(), /silver 999 business rate/i);
+  assert.equal(await owner.locator("#gold-bill-form input[name='huid']").isVisible(), false,
+    "HUID is a gold hallmark identifier and must not appear for silver.");
+  await owner.locator("#gold-metal-type").selectOption("gold");
   const publicMarketRates = await customer.request.get(BASE_URL + "/api/public/market-rates");
   assert.equal(publicMarketRates.status(), 200);
   assert.equal((await publicMarketRates.json()).rates.length, 0, "Business rates must not be misrepresented as live spot prices.");
@@ -381,6 +395,46 @@ try {
   await owner.locator("#gold-bill-preview").getByText("QA-UPI-REF-001",{exact:true}).waitFor();
   assert.equal(await owner.locator("#gold-bill-preview .invoice-business-logo").getAttribute("src"), "/api/media/" + brandMediaId);
   assert.equal(await owner.locator("#gold-bill-preview .invoice-business-copy .eyebrow").textContent(), "JEWELLERY STUDIO");
+
+  // Silver bills use the same saved workflow, but label and calculate the selected metal.
+  const silverBillResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
+    data: {
+      documentKind:"customer_bill",
+      metalType:"silver",
+      customerName:"QA Silver Customer",
+      customerPhone:TEST_PHONE_B,
+      itemName:"925 Silver Anklet",
+      grossWeight:10,
+      nonGoldWeight:0,
+      purityMode:"fineness",
+      purityValue:925,
+      purityLabel:"925 Sterling Silver",
+      rateBasis:"24k999",
+      ratePerGram:100,
+      wastageMode:"none",
+      wastagePercent:0,
+      makingMethod:"flat",
+      makingInput:0,
+      stoneCharges:0,
+      otherCharges:0,
+      hallmarkingCharges:0,
+      discountAmount:0,
+      gstEnabled:false,
+      billTemplate:"classic"
+    }
+  });
+  assert.equal(silverBillResponse.status(),201);
+  const silverBillPayload=await silverBillResponse.json();
+  assert.equal(silverBillPayload.bill.metalType,"silver");
+  assert.equal(silverBillPayload.bill.metalLabel,"Silver");
+  assert.equal(silverBillPayload.bill.finenessPpt,925);
+  assert.equal(silverBillPayload.bill.baseMetalValue,925.93);
+  assert.equal(silverBillPayload.bill.fineMetalContent,9.25);
+  const storedSilverBillResponse=await owner.request.get(BASE_URL+"/api/admin/gold-bills/"+silverBillPayload.bill.id);
+  assert.equal(storedSilverBillResponse.status(),200);
+  assert.equal((await storedSilverBillResponse.json()).bill.metalType,"silver");
+  const allBillsResponse=await owner.request.get(BASE_URL+"/api/admin/gold-bills");
+  assert.equal((await allBillsResponse.json()).bills.some(item=>item.id===silverBillPayload.bill.id&&item.metal_type==="silver"),true);
   const clearCurrentBrandLogo = await owner.request.put(BASE_URL + "/api/admin/settings", {data:{profile:{brandLogoMediaId:""}}});
   assert.equal(clearCurrentBrandLogo.status(), 200);
   const trashBillLogo = await owner.request.delete(BASE_URL + "/api/admin/media/" + brandMediaId);

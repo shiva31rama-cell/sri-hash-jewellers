@@ -57,11 +57,12 @@ The catalogue is a reference collection. It does not prove stock, live price, me
 8. Owner refreshes the market data and sets the separate business rate.
 9. Owner calculates a valuation or creates a saved customer bill.
 
-## 5. Explain live market rates
+## 5. Explain live market rates and multi-metal billing
 
 - Provider: Metals.Dev.
 - Metals: gold, silver, platinum and palladium.
 - Requested currency/unit: INR per gram.
+- The bill calculator can use the selected metal's 999 reference or owner business rate.
 - API key: Worker secret `METALS_DEV_API_KEY`.
 - Refresh: owner-triggered, on demand.
 - Cache: D1 `metal_rates`.
@@ -80,13 +81,15 @@ Do not say the app streams second-by-second market prices. The provider document
 
 No public customer submission form or account system is used. Do not publish customer faces, voices, names, feedback or design media without permission.
 
-## 7. Gold Calculator vs Customer Bill
+## 7. Metal Calculator vs Customer Bill
 
-### Gold Calculator
+### Metal Calculator
 
 - Estimate only.
 - Does not save a customer bill or payment.
-- Uses gross weight, non-gold deductions, net weight, purity, rate basis, wastage, making and additional charges.
+- Supports gold, silver, platinum and palladium.
+- Uses gross weight, other-material deductions, net weight, purity/fineness, rate basis, wastage, making and additional charges.
+- Gold allows Touch/fineness/karat; silver/platinum/palladium use fineness in parts per thousand.
 - 24K/999 rates are purity-adjusted once.
 - A rate already matching the selected purity is not adjusted twice.
 - Backend calculation is authoritative.
@@ -106,7 +109,7 @@ No public customer submission form or account system is used. Do not publish cus
 
 Interview answer:
 
-> “The bill total is a calculated amount due. Payment entries are separate receipts. If the bill is ₹92,191.69 and the customer pays ₹10,000 cash plus ₹5,000 UPI, total paid is ₹15,000 and outstanding is ₹77,191.69. Those are manual accounting entries, not online payment processing.”
+> “The bill total is a calculated amount due. The same snapshot model supports different metals; the selected metal and purity basis are saved with the bill. Non-gold tax invoice mode remains blocked until its tax classification is verified. Payment entries are separate receipts. If the bill is ₹92,191.69 and the customer pays ₹10,000 cash plus ₹5,000 UPI, total paid is ₹15,000 and outstanding is ₹77,191.69. Those are manual accounting entries, not online payment processing.”
 
 ## 8. Technology stack — two-line answers
 

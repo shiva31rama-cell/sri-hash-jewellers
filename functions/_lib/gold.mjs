@@ -44,15 +44,22 @@ function validateTaxDetails(input,profile,taxableValue){
     gstIgst:interState?gstAmount:0,gstAmount,reverseCharge:false};
 }
 export function calculateGoldBill(input,profile={}){
+  const metalType=clean(input.metalType||"gold",20).toLowerCase();
+  const metalLabels={gold:"Gold",silver:"Silver",platinum:"Platinum",palladium:"Palladium"};
+  if(!Object.prototype.hasOwnProperty.call(metalLabels,metalType))throw new Error("Choose gold, silver, platinum or palladium.");
+  const metalLabel=metalLabels[metalType];
   const grossWeight=amount(input.grossWeight,"gross weight",100000);
   if(grossWeight<=0)throw new Error("Gross weight must be greater than zero.");
-  const nonGoldWeight=amount(input.nonGoldWeight||0,"non-gold weight",grossWeight);
-  if(nonGoldWeight>=grossWeight)throw new Error("Net gold weight must be greater than zero.");
-  const netGoldWeight=roundMoney(grossWeight-nonGoldWeight),purity=getFineness(input);
+  const nonGoldWeight=amount(input.nonGoldWeight||0,"non-metal weight",grossWeight);
+  if(nonGoldWeight>=grossWeight)throw new Error("Net "+metalLabel.toLowerCase()+" weight must be greater than zero.");
+  const netGoldWeight=roundMoney(grossWeight-nonGoldWeight);
+  const purityMode=clean(input.purityMode||"touch",20);
+  if(metalType!=="gold"&&purityMode!=="fineness")throw new Error("For "+metalLabel.toLowerCase()+", enter purity as fineness in parts per thousand.");
+  const purity=getFineness(input);
   const rateBasis=clean(input.rateBasis||"24k999",30);
-  if(!["24k999","selected_purity"].includes(rateBasis))throw new Error("Choose a supported gold rate basis.");
-  const ratePerGram=amount(input.ratePerGram,"gold rate per gram",100000000);
-  if(ratePerGram<=0)throw new Error("Gold rate must be greater than zero.");
+  if(!["24k999","selected_purity"].includes(rateBasis))throw new Error("Choose a supported pure-metal reference or selected-purity rate basis.");
+  const ratePerGram=amount(input.ratePerGram,metalLabel.toLowerCase()+" rate per gram",100000000);
+  if(ratePerGram<=0)throw new Error(metalLabel+" rate must be greater than zero.");
   const purityFactor=rateBasis==="24k999"?purity.fineness/999:1;
   const baseGoldValue=roundMoney(netGoldWeight*ratePerGram*purityFactor);
   const wastageMode=clean(input.wastageMode||"none",30),wastagePercent=amount(input.wastagePercent||0,"wastage percentage",100);
@@ -77,6 +84,7 @@ export function calculateGoldBill(input,profile={}){
     quantity:amount(input.quantity===undefined?1:input.quantity,"quantity",100000),unit:clean(input.unit||"PCS",12).toUpperCase(),
     placeOfSupply:"",placeOfSupplyCode:"",supplierStateCode:"",gstRate:0,gstMode:"none",gstCgst:0,gstSgst:0,gstIgst:0,gstAmount:0};
   if(!VALID_UNITS.has(tax.unit)||tax.quantity<=0)throw new Error("Enter a valid item quantity and unit.");
+  if(gstEnabled&&metalType!=="gold")throw new Error("GST tax-invoice mode for "+metalLabel.toLowerCase()+" is disabled until its metal-specific HSN and tax treatment are verified. You can still create a non-tax customer bill.");
   if(gstEnabled)tax=validateTaxDetails(input,profile,taxableValue);
   const grandTotal=roundMoney(taxableValue+tax.gstAmount);
   const documentKind=clean(input.documentKind||"valuation_estimate",30);
@@ -100,12 +108,16 @@ export function calculateGoldBill(input,profile={}){
   const paymentNote=clean(input.paymentNote||"",300);
   const defaultGrades={375:"9K (375)",585:"14K (585)",750:"18K (750)",833:"20K (833)",916:"22K (916)",958:"23K (958)",995:"24KS (995)",999:"24KF (999)"};
   const huid=clean(input.huid,12).toUpperCase();
+  if(metalType!=="gold"&&huid)throw new Error("HUID is a gold-jewellery hallmark identifier and cannot be entered for "+metalLabel.toLowerCase()+".");
   if(huid&&!/^[A-Z0-9]{6}$/.test(huid))throw new Error("A HUID entry must be six alphanumeric characters. Only enter it after checking the physical hallmark.");
-  return {...tax,customerPhone:clean(input.customerPhone,20),itemName:clean(input.itemName||"Gold jewellery",160),
-    itemDescription:clean(input.itemDescription||"",1000),huid,grossWeight,nonGoldWeight,netGoldWeight,
-    purityMode:purity.mode,purityValue:purity.value,purityLabel:clean(input.purityLabel||"",60)||defaultGrades[purity.fineness]||(purity.mode==="touch"?String(purity.value)+" Touch (custom input)":"Custom fineness "+purity.fineness),
-    finenessPpt:purity.fineness,fineGoldContent:roundMoney(netGoldWeight*purity.fineness/1000),
-    rateBasis,ratePerGram,purityFactor,baseGoldValue,wastageMode,wastagePercent,wastageWeight,wastageValue,
+  const purityLabel=clean(input.purityLabel||"",60)||(metalType==="gold"?(defaultGrades[purity.fineness]||(purity.mode==="touch"?String(purity.value)+" Touch (custom input)":"Custom fineness "+purity.fineness)):String(purity.fineness)+" / 999 fineness");
+  const fineGoldContent=roundMoney(netGoldWeight*purity.fineness/1000);
+  const rateBasisLabel=rateBasis==="selected_purity"?"Rate already matches selected purity":metalType==="gold"?"24K / 999 reference":"999 pure-metal reference";
+  return {...tax,metalType,metalLabel,rateBasisLabel,customerPhone:clean(input.customerPhone,20),itemName:clean(input.itemName||metalLabel+" jewellery",160),
+    itemDescription:clean(input.itemDescription||"",1000),huid,grossWeight,nonGoldWeight,netGoldWeight,netMetalWeight:netGoldWeight,
+    purityMode:purity.mode,purityValue:purity.value,purityLabel,
+    finenessPpt:purity.fineness,fineGoldContent,fineMetalContent:fineGoldContent,
+    rateBasis,ratePerGram,purityFactor,baseGoldValue,baseMetalValue:baseGoldValue,wastageMode,wastagePercent,wastageWeight,wastageValue,
     makingMethod,makingInput,makingValue,stoneCharges,otherCharges,hallmarkingCharges,discountAmount,
     taxableValue,gstEnabled,grandTotal,documentKind,
     cashPaid,upiPaid,otherPaid,totalPaid,balanceDue,paymentStatus,upiReference,paymentNote,extraFields,

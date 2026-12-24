@@ -225,7 +225,7 @@ async function testAdmin(browser) {
 
   assert.equal(await page.locator(".mobile-admin-nav").evaluate(el => getComputedStyle(el).display !== "none"), true);
   const visibleLabels = await page.locator(".mobile-admin-nav button").allTextContents();
-  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Catalogue", "Gold calculator", "Bill creation", "More"]);
+  assert.deepEqual(visibleLabels.map(x => x.trim()), ["Overview", "Catalogue", "Metal calculator", "Bill creation", "More"]);
   await page.locator("#mobile-more-toggle").click();
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), false);
   const moreSheetBounds = await page.locator(".mobile-more-sheet").boundingBox();
@@ -254,12 +254,18 @@ async function testAdmin(browser) {
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
   assert.equal(await page.locator("#custom-order-form").count(), 1);
 
-  await page.locator(".mobile-admin-nav").getByRole("button", { name: "Gold calculator" }).click();
+  await page.locator(".mobile-admin-nav").getByRole("button", { name: "Metal calculator" }).click();
   await page.locator("#page-content .page-head h1").waitFor();
   await page.locator("#gold-bill-form").waitFor();
-  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Gold calculator");
+  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Metal calculator");
   assert.equal(await page.locator("#gold-bill-form input[name='customerName']").isVisible(), false);
   assert.equal(await page.locator("#gold-save-button").isVisible(), false);
+  await page.locator("#gold-metal-type").selectOption("silver");
+  assert.equal(await page.locator("#gold-bill-form select[name='purityMode']").inputValue(), "fineness");
+  assert.equal(await page.locator("#gold-bill-form input[name='purityValue']").inputValue(), "999");
+  assert.equal(await page.locator("#gold-bill-form input[name='huid']").isVisible(), false);
+  await page.locator("#gold-metal-type").selectOption("gold");
+  assert.equal(await page.locator("#gold-bill-form select[name='purityMode']").inputValue(), "touch");
 
   await page.locator(".mobile-admin-nav").getByRole("button", { name: "Bill creation" }).click();
   await page.locator("#page-content .page-head h1").waitFor();

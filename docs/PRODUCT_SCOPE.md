@@ -50,4 +50,4 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 
 ## Production gates
 
-Apply additive migrations through 0009 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `METALS_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.
+Apply additive migrations through 0010 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `METALS_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.

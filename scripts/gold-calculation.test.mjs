@@ -160,3 +160,91 @@ test("owner-defined bill fields are normalized and limited", () => {
     extraFields:Array.from({length:13},(_,i)=>({label:"Field "+i,value:"x"}))
   }), /no more than 12 additional fields/i);
 });
+
+
+test("silver 925 is valued from a 999 pure-metal reference without gold karat logic", () => {
+  const bill = calculateGoldBill({
+    ...base,
+    metalType: "silver",
+    itemName: "925 Silver Anklet",
+    purityMode: "fineness",
+    purityValue: 925,
+    purityLabel: "925 Sterling Silver",
+    rateBasis: "24k999",
+    ratePerGram: 100,
+    makingMethod: "flat",
+    makingInput: 0
+  });
+  assert.equal(bill.metalType, "silver");
+  assert.equal(bill.metalLabel, "Silver");
+  assert.equal(bill.finenessPpt, 925);
+  assert.equal(bill.netMetalWeight, 10);
+  assert.equal(bill.fineMetalContent, 9.25);
+  assert.equal(bill.baseMetalValue, 925.93);
+  assert.equal(bill.rateBasisLabel, "999 pure-metal reference");
+});
+
+test("a silver business rate already matching the selected purity is not adjusted twice", () => {
+  const bill = calculateGoldBill({
+    ...base,
+    metalType: "silver",
+    purityMode: "fineness",
+    purityValue: 925,
+    rateBasis: "selected_purity",
+    ratePerGram: 92.5,
+    makingMethod: "flat",
+    makingInput: 0
+  });
+  assert.equal(bill.baseMetalValue, 925);
+  assert.equal(bill.rateBasisLabel, "Rate already matches selected purity");
+});
+
+test("platinum uses a fineness-adjusted 999 market reference", () => {
+  const bill = calculateGoldBill({
+    ...base,
+    metalType: "platinum",
+    purityMode: "fineness",
+    purityValue: 950,
+    rateBasis: "24k999",
+    ratePerGram: 3000,
+    makingMethod: "flat",
+    makingInput: 0
+  });
+  assert.equal(bill.metalLabel, "Platinum");
+  assert.equal(bill.finenessPpt, 950);
+  assert.equal(bill.baseMetalValue, 28528.53);
+});
+
+test("palladium bills support a selected-purity business rate", () => {
+  const bill = calculateGoldBill({
+    ...base,
+    metalType: "palladium",
+    purityMode: "fineness",
+    purityValue: 950,
+    rateBasis: "selected_purity",
+    ratePerGram: 4500,
+    makingMethod: "flat",
+    makingInput: 0
+  });
+  assert.equal(bill.metalLabel, "Palladium");
+  assert.equal(bill.baseMetalValue, 45000);
+});
+
+test("non-gold metal calculations reject gold karat and HUID inputs", () => {
+  assert.throws(() => calculateGoldBill({...base,metalType:"silver",purityMode:"karat",purityValue:22}), /fineness in parts per thousand/i);
+  assert.throws(() => calculateGoldBill({...base,metalType:"silver",purityMode:"fineness",purityValue:925,huid:"ABC123"}), /HUID is a gold-jewellery hallmark identifier/i);
+});
+
+test("unsupported metal types are rejected", () => {
+  assert.throws(() => calculateGoldBill({...base,metalType:"copper"}), /Choose gold, silver, platinum or palladium/i);
+});
+
+test("non-gold GST tax invoices remain blocked until metal-specific tax treatment is verified", () => {
+  assert.throws(() => calculateGoldBill({
+    ...base,
+    metalType: "silver",
+    purityMode: "fineness",
+    purityValue: 925,
+    gstEnabled: true
+  }), /metal-specific HSN and tax treatment are verified/i);
+});
