@@ -370,7 +370,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true,id,onHandGrams:grams(opening)},201);
   }
   if(path.startsWith("admin/business/metal-stock/")&&path.endsWith("/adjust")&&method==="POST"){
-    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,4_000),weight=mg(input.weight,"Adjustment weight"),direction=text(input.direction,8),reason=text(input.reason,300);
+    const id=decodeURIComponent(path.split("/")[3]||"),input=await readJson(request,4_000),weight=mg(input.weight,"Adjustment weight"),direction=text(input.direction,8),reason=text(input.reason,300);
     if(weight<=0||!["in","out"].includes(direction)||!reason)return fail("Enter a positive adjustment weight, direction and reason.",400,"VALIDATION_ERROR");
     const delta=direction==="in"?weight:-weight,kind=direction==="in"?"adjustment_in":"adjustment_out",now=nowIso();
     const results=await env.DB.batch([
@@ -435,6 +435,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(!job.metal_account_id)return fail("This job has no linked metal stock account.",409,"METAL_ACCOUNT_MISSING");
     const totalReturned=Number(job.metal_returned_mg)+returned;
     const totalWastage=wastage||Number(0);
+    if(returned<=0)return fail("Enter a returned metal weight greater than zero.",400,"VALIDATION_ERROR");
     if(totalReturned>Number(job.metal_issued_mg))return fail("Returned weight cannot exceed the issued weight.",400,"INVALID_METAL_RETURN");
     if(status==="completed"&&totalReturned+totalWastage!==Number(job.metal_issued_mg))return fail("To complete the job, cumulative returned weight plus wastage must equal issued weight.",400,"METAL_RECONCILIATION_REQUIRED");
     const now=nowIso();
@@ -460,7 +461,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const id=newId("rep"),repairNumber=code("REP"),now=nowIso(),due=input.expectedDeliveryDate?validateDate(input.expectedDeliveryDate,"Expected delivery date"):"";
     await env.DB.batch([
       env.DB.prepare("INSERT INTO business_repairs(id,repair_number,customer_id,customer_name_snapshot,customer_phone_snapshot,item_description,received_weight_mg,repair_charge_paise,status,expected_delivery_date,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'received',?,?,?,?,?)")
-        .bind(id,repairNumber,customerId||null,name,phone,description,received,charge,due,text(input.notes,800),now,now),
+        .bind(id,repairNumber,customerId||null,name,phone,description,received,charge,due,"",text(input.notes,800),now,now),
       audit(env,admin,"repair.created","repair",id,{repairNumber,receivedWeightMg:received})
     ]);
     return json({ok:true,id,repairNumber},201);
