@@ -279,6 +279,7 @@ try {
   const afterPrivatePayload = await afterPrivateOrder.json();
   assert.equal(afterPrivatePayload.stats.customers, 2, "Aggregate customer count includes completed private orders.");
   assert.equal(afterPrivatePayload.stats.featuredStories, 1, "Non-consenting customer stories must not be published.");
+  await customer.reload({waitUntil:"networkidle"});
   await customer.goto(BASE_URL + "/#/stories", {waitUntil:"networkidle"});
   await customer.locator("#customer-story-grid .customer-story-card").waitFor();
   assert.equal(await customer.locator("#customer-story-grid video").count(), 1);

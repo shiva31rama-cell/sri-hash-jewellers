@@ -246,13 +246,13 @@ async function testAdmin(browser) {
   assert.ok(orderFormBounds && orderFormBounds.x >= 0 && orderFormBounds.x + orderFormBounds.width <= 390,
     "Custom-order admin form must fit the mobile viewport.");
   await page.goBack();
-  assert.equal(new URL(page.url()).hash, "#/dashboard");
-  assert.match((await page.locator("#page-content .page-head h1").textContent()).trim(), /Good to see you/i);
+  assert.equal(new URL(page.url()).hash, "#/market-rates");
+  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Precious-metal rates");
   await page.goForward();
-  assert.equal(new URL(page.url()).hash, "#/services");
-  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Services");
+  assert.equal(new URL(page.url()).hash, "#/custom-orders");
+  assert.equal((await page.locator("#page-content .page-head h1").textContent()).trim(), "Custom orders & stories");
   assert.equal(await page.locator("#mobile-more-panel").evaluate(el => el.hidden), true);
-  assert.equal(await page.locator("#service-form").count(), 1);
+  assert.equal(await page.locator("#custom-order-form").count(), 1);
 
   await page.locator("#mobile-more-toggle").click();
   await page.locator("#mobile-more-panel").getByRole("button", { name: "Gold calculator" }).click();
