@@ -532,22 +532,24 @@ function bindMediaForm() {
   });
 }
 function renderGallery() {
-  const mediaOptions = state.media.filter(item => item.visibility === "public").map(item => `<option value="${esc(item.id)}">${esc(item.file_name)} · ${esc(item.content_type)}</option>`).join("");
+  const mediaOptions=state.media.filter(item=>item.visibility==="public").map(item=>`<option value="${esc(item.id)}">${esc(item.file_name)} · ${esc(item.content_type)}</option>`).join("");
   return `
-    ${pageHeader("VISUAL STORYTELLING","Website gallery","Select uploaded images or short videos to display in the public gallery. Only approved public media can be added.")}
-    <section class="panel editor-panel"><h2 id="gallery-form-title">Add a gallery item</h2>
-      <form id="gallery-form" class="form-grid">
+    ${pageHeader("STOREFRONT / GALLERY","Visual gallery","Build the public photo and video gallery from approved public media. Upload files once, then reuse them across the storefront.",'<button type="button" class="secondary-btn" data-open-page="media">Open media library ↗</button>')}
+    <div class="workflow-steps"><article><span>01</span><div><strong>Upload media</strong><small>Add the image or video to Media library and mark it public.</small></div></article><article><span>02</span><div><strong>Describe the item</strong><small>Add a useful title and a short accurate caption.</small></div></article><article><span>03</span><div><strong>Publish</strong><small>Choose whether the item appears in the customer gallery.</small></div></article></div>
+    <section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">GALLERY EDITOR</span><h2 id="gallery-form-title">Add a gallery item</h2><small>Only active public media can be published.</small></div><span class="pill">CUSTOMER VIEW</span></div>
+      <div class="panel-body"><form id="gallery-form" class="form-grid">
         <input type="hidden" name="id">
-        <label class="field span-two"><span>Media file *</span><select name="mediaId" required><option value="">Choose from media library</option>${mediaOptions}</select><small class="field-help">Upload a file first in Media library if it is not listed.</small></label>
-        <label class="field"><span>Title</span><input name="title" maxlength="120" placeholder="e.g. Traditional craftsmanship"></label>
-        <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
-        <label class="field span-two"><span>Caption</span><textarea name="caption" maxlength="500" placeholder="A short, accurate caption…"></textarea></label>
-        <label class="checkline span-two"><input name="published" type="checkbox" checked> Show this item in the public website gallery</label>
-        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save gallery item</button><button class="secondary-btn" id="reset-gallery" type="button">Clear form</button></div>
-      </form>
+        <label class="field span-two"><span>Choose media file *</span><select name="mediaId" id="gallery-media-select" required><option value="">Choose an image or video</option>${mediaOptions}</select><small class="field-help">Files that are private, trashed or not yet uploaded will not appear here.</small></label>
+        <div class="gallery-media-preview span-two" id="gallery-media-preview"><span>Select a media file to preview it here.</span></div>
+        <label class="field"><span>Gallery title</span><input name="title" maxlength="120" placeholder="e.g. Traditional craftsmanship"></label>
+        <label class="field"><span>Display order</span><input name="sortOrder" type="number" min="0" value="0"><small class="field-help">Lower numbers appear first.</small></label>
+        <label class="field span-two"><span>Customer-facing caption</span><textarea name="caption" maxlength="500" rows="2" placeholder="A short, accurate caption about this photograph or video."></textarea></label>
+        <label class="checkline span-two"><input name="published" type="checkbox" checked> Publish this item on the customer website</label>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save gallery item</button><button class="secondary-btn" id="reset-gallery" type="button">Clear form</button><span id="gallery-save-status" class="form-inline-status" role="status"></span></div>
+      </form></div>
     </section>
-    <section class="panel"><div class="panel-head"><h2>Gallery items</h2><small>${state.gallery.length} records</small></div><div class="panel-body"><div class="item-list">
-      ${state.gallery.map(item => `<div class="list-item"><div class="item-main">${item.contentType.startsWith("image/") ? `<img class="item-thumb" src="${esc(item.url)}" alt="">` : '<div class="item-thumb">▶</div>'}<div><div class="item-title">${esc(item.title || item.fileName)}</div><div class="item-meta">${esc(item.caption || item.fileName)} · ${item.published ? "Published" : "Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-gallery="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-gallery="${esc(item.id)}">Delete</button></div></div>`).join("") || '<div class="blank-state">No gallery items yet. Upload a photo or video, then add it here.</div>'}
+    <section class="panel"><div class="panel-head"><div><span class="dashboard-kicker">PUBLISHED CONTENT</span><h2>Gallery items</h2></div><small>${state.gallery.length} records</small></div><div class="panel-body"><div class="item-list">
+      ${state.gallery.map(item=>`<div class="list-item"><div class="item-main">${item.contentType.startsWith("image/")?`<img class="item-thumb" src="${esc(item.url)}" alt="" loading="lazy">`:'<div class="item-thumb">▶</div>'}<div><div class="item-title">${esc(item.title||item.fileName)}</div><div class="item-meta">${esc(item.caption||item.fileName)} · ${item.published?"Published":"Hidden"}</div></div></div><div class="item-actions"><button class="action-btn" data-edit-gallery="${esc(item.id)}">Edit</button><button class="action-btn danger" data-delete-gallery="${esc(item.id)}">Delete</button></div></div>`).join("")||'<div class="blank-state"><strong>No gallery items yet</strong>Upload a photo or video in Media library, then add it here.</div>'}
     </div></div></section>`;
 }
 async function refreshGallery() {
@@ -555,54 +557,49 @@ async function refreshGallery() {
   state.gallery = result.gallery || [];
 }
 function bindGalleryForm() {
-  const form = $("#gallery-form");
-  form.addEventListener("submit", async event => {
+  const form=$("#gallery-form"),mediaSelect=$("#gallery-media-select"),preview=$("#gallery-media-preview"),saveStatus=$("#gallery-save-status");
+  const showPreview=()=>{
+    const media=state.media.find(item=>item.id===mediaSelect?.value);
+    if(!preview)return;
+    if(!media){preview.innerHTML="<span>Select a media file to preview it here.</span>";return;}
+    const url=media.url||("/api/media/"+encodeURIComponent(media.id));
+    preview.innerHTML=media.content_type.startsWith("image/")
+      ?'<img src="'+esc(url)+'" alt="Selected gallery preview"><small>'+esc(media.file_name)+'</small>'
+      :'<video src="'+esc(url)+'" controls playsinline preload="metadata"></video><small>'+esc(media.file_name)+'</small>';
+  };
+  mediaSelect?.addEventListener("change",showPreview);
+  form.addEventListener("submit",async event=>{
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(form).entries());
-    values.published = form.elements.published.checked;
-    values.sortOrder = Number(values.sortOrder || 0);
-    try {
-      if (values.id) await api(`admin/gallery/${encodeURIComponent(values.id)}`, {method:"PUT", body:JSON.stringify(values)});
-      else await api("admin/gallery", {method:"POST", body:JSON.stringify(values)});
-      await refreshGallery();
-      navigate("gallery");
-      notify("Gallery item saved.");
-    } catch (error) {
-      notify(error.message);
-    }
+    const values=Object.fromEntries(new FormData(form).entries());
+    values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);
+    const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent="Saving gallery item…";
+    if(saveStatus)saveStatus.textContent="Saving…";
+    try{
+      if(values.id)await api(`admin/gallery/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});
+      else await api("admin/gallery",{method:"POST",body:JSON.stringify(values)});
+      await refreshGallery();navigate("gallery");notify("Gallery item saved.");
+    }catch(error){if(saveStatus)saveStatus.textContent=error.message;notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent="Save gallery item";}}
   });
-  $("#reset-gallery").addEventListener("click", () => {
-    form.reset();
-    form.elements.id.value = "";
-    $("#gallery-form-title").textContent = "Add a gallery item";
+  $("#reset-gallery").addEventListener("click",()=>{
+    form.reset();form.elements.id.value="";$("#gallery-form-title").textContent="Add a gallery item";
+    if(saveStatus)saveStatus.textContent="";showPreview();
   });
-  root.querySelectorAll("[data-edit-gallery]").forEach(button => button.addEventListener("click", () => {
-    const item = state.gallery.find(row => row.id === button.dataset.editGallery);
-    if (!item) return;
-    form.elements.id.value = item.id;
-    form.elements.mediaId.value = item.mediaId;
-    form.elements.title.value = item.title || "";
-    form.elements.caption.value = item.caption || "";
-    form.elements.sortOrder.value = item.sortOrder;
-    form.elements.published.checked = item.published;
-    $("#gallery-form-title").textContent = "Edit gallery item";
-    form.scrollIntoView({behavior:"smooth",block:"center"});
+  root.querySelectorAll("[data-edit-gallery]").forEach(button=>button.addEventListener("click",()=>{
+    const item=state.gallery.find(row=>row.id===button.dataset.editGallery);if(!item)return;
+    form.elements.id.value=item.id;form.elements.mediaId.value=item.mediaId;form.elements.title.value=item.title||"";
+    form.elements.caption.value=item.caption||"";form.elements.sortOrder.value=item.sortOrder;form.elements.published.checked=item.published;
+    $("#gallery-form-title").textContent="Edit gallery item";showPreview();form.scrollIntoView({behavior:"smooth",block:"center"});
   }));
-  root.querySelectorAll("[data-delete-gallery]").forEach(button => button.addEventListener("click", async () => {
-    const item = state.gallery.find(row => row.id === button.dataset.deleteGallery);
-    if (!item || !confirm("Remove this item from the website gallery? The uploaded media file will remain in the media library.")) return;
-    try {
-      button.disabled=true;button.textContent="Deleting…";
-      await api(`admin/gallery/${encodeURIComponent(item.id)}`, {method:"DELETE"});
-      await refreshGallery();
-      navigate("gallery");
-      notify("Gallery item removed.");
-    } catch (error) {
-      notify(error.message);
-    } finally {
-      if(button.isConnected){button.disabled=false;button.textContent="Delete";}
-    }
+  root.querySelectorAll("[data-delete-gallery]").forEach(button=>button.addEventListener("click",async()=>{
+    const item=state.gallery.find(row=>row.id===button.dataset.deleteGallery);
+    if(!item||!confirm("Remove this item from the website gallery? The uploaded media file will remain in the media library."))return;
+    const original=button.textContent;button.disabled=true;button.textContent="Deleting…";
+    try{await api(`admin/gallery/${encodeURIComponent(item.id)}`,{method:"DELETE"});await refreshGallery();navigate("gallery");notify("Gallery item removed.");}
+    catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
+  showPreview();
 }
 function renderMarketRates() {
   const configured=Boolean(state.marketRatesConfigured);
@@ -610,8 +607,8 @@ function renderMarketRates() {
   const fmtTime=value=>value?new Date(value).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"Not recorded";
   const refreshCard='<section class="panel market-refresh-status"><div class="panel-head"><h2>Refresh activity</h2><span class="pill">'+esc(nice(refresh.lastStatus||"never"))+'</span></div><div class="panel-body"><div class="market-refresh-meta"><span>Last attempt</span><strong>'+esc(fmtTime(refresh.lastAttemptAt))+'</strong><span>Last successful refresh</span><strong>'+esc(fmtTime(refresh.lastSuccessAt))+'</strong><span>Last error code</span><strong>'+esc(refresh.lastErrorCode||"None")+'</strong></div><small class="field-help">The server enforces one refresh attempt per 10 minutes, including failed provider requests and concurrent clicks.</small></div></section>';
   const cards=state.marketRates.map(rate=>`<article class="panel market-rate-card"><div class="panel-head"><div><h2>${esc(nice(rate.metal))}</h2><small>${esc(rate.source||"GoldAPI.dev spot")}</small></div><span class="pill">${rate.fetchedAt?"Cached":"Not refreshed"}</span></div><div class="panel-body"><div class="market-spot"><span>Market reference · INR / g</span><strong>${rate.spotPrice?new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(rate.spotPrice):"—"}</strong><small>Provider timestamp: ${esc(rate.sourceTimestamp||"Not available")}</small><small>Fetched: ${esc(rate.fetchedAt||"Never")}</small></div><label class="field"><span>Business rate · ₹ per gram</span><input type="number" min="0.01" step="0.01" data-business-rate="${esc(rate.metal)}" value="${rate.businessRate??""}" placeholder="Owner-approved rate"></label><label class="field"><span>${rate.metal==="gold"?"Gold business-rate basis":"999 "+nice(rate.metal)+" business-rate basis"}</span><select data-rate-basis="${esc(rate.metal)}"><option value="24k999" ${(rate.businessRateBasis||"24k999")==="24k999"?"selected":""}>${rate.metal==="gold"?"24K / 999 reference":"999 pure-metal reference"}</option><option value="selected_purity" ${rate.businessRateBasis==="selected_purity"?"selected":""}>Already matches selected purity</option></select></label><label class="checkline"><input type="checkbox" data-public-rate="${esc(rate.metal)}" ${rate.publicEnabled?"checked":""}> Show this metal on the customer website</label><small class="field-help">Business rate last updated: ${esc(rate.businessRateUpdatedAt||"Not set")}</small><button class="primary-btn" type="button" data-save-metal="${esc(rate.metal)}">Save ${esc(nice(rate.metal))} settings</button></div></article>`).join("");
-  return pageHeader("MARKET DATA","Precious-metal rates","Refresh live spot references, set the shop's own applied rates and choose which metals customers can see.",'<button class="primary-btn" type="button" id="refresh-market-rates">Refresh live rates ↻</button>')+
-    (configured?"":'<div class="notice warning market-provider-setup"><strong>Live provider key is not configured.</strong><p>The Worker cannot request live metal prices until you create a GoldAPI.dev key and add it as the Cloudflare Worker secret <code>GOLDAPI_DEV_API_KEY</code>.</p><p><a href="https://goldapi.dev/" target="_blank" rel="noopener">Create a free GoldAPI.dev key ↗</a></p><p>Then run <code>npx wrangler secret put GOLDAPI_DEV_API_KEY --config wrangler.toml</code> in your project terminal and deploy. Existing owner-entered business rates remain available while the provider key is missing. The Free plan permits 100 requests/hour and commercial display with a visible provider link; this app uses four provider calls per refresh and enforces a 10-minute cooldown.</p></div>')+
+  return pageHeader("MARKET DATA","Precious-metal rates","Review reference prices separately from the shop's own billing rates. Live refresh requires a valid provider key.",'<button class="primary-btn" type="button" id="refresh-market-rates" ${configured?"":"disabled title=\"Add the GoldAPI.dev key to enable live refresh\""}>Refresh live rates ↻</button>')+
+    (configured?'<div class="notice success market-provider-setup"><strong>Live provider is connected.</strong><p>Use Refresh live rates to request a complete four-metal INR-per-gram snapshot. Refresh attempts are limited by a 10-minute cooldown.</p></div>':'<div class="notice warning market-provider-setup"><strong>Live provider is not connected.</strong><p>The Worker cannot fetch genuine live prices until a valid GoldAPI.dev key is stored as the Cloudflare Worker secret <code>GOLDAPI_DEV_API_KEY</code>. You can still save and use shop-entered rates below.</p><p><a href="https://goldapi.dev/" target="_blank" rel="noopener">Open GoldAPI.dev account ↗</a></p><p>After recovering or creating your key, run <code>npx wrangler secret put GOLDAPI_DEV_API_KEY --config wrangler.toml</code> in your project terminal, then deploy the Worker. Never paste the key into source code.</p></div>')+
     '<div class="notice">Market spot is a reference only. The business rate is the rate the owner chooses to use in billing. A saved bill keeps its original rate snapshot even when market prices change.</div>'+
     refreshCard+
     '<div class="market-rate-grid">'+(cards||'<div class="blank-state">No rate records are available. Apply the latest database migration first.</div>')+'</div>';
@@ -636,16 +633,19 @@ function renderCustomOrders() {
   const completed=orders.filter(item=>item.status==="completed").length;
   const stories=orders.filter(item=>item.status==="completed"&&item.public_consent&&item.published).length;
   const rows=orders.map(item=>`<article class="list-item"><div><div class="item-title">${esc(item.design_title)} · ${esc(item.customer_name)}</div><div class="item-meta">${esc(item.customer_phone)} · ${esc(nice(item.status))} · ${item.published?"Published customer story":"Private record"}</div></div><div class="list-actions"><button class="action-btn" type="button" data-edit-custom-order="${esc(item.id)}">Edit</button><button class="action-btn danger" type="button" data-delete-custom-order="${esc(item.id)}">Delete</button></div></article>`).join("");
-  return pageHeader("CUSTOMER RELATIONSHIPS","Custom orders & stories","Record bespoke jewellery work handled through the shop, WhatsApp or in person. Only completed work with explicit customer permission can be published.")+
+  return pageHeader("CUSTOMER RELATIONSHIPS","Custom orders & stories","Record bespoke jewellery work handled through the shop, WhatsApp or in person. Only completed work with explicit customer permission can be published.",'<button type="button" class="secondary-btn" data-open-page="media">Open media library ↗</button>')+
     `<div class="stat-grid"><article class="stat-card"><div class="stat-label">Recorded custom orders</div><div class="stat-value">${orders.length}</div><div class="stat-foot">All statuses</div></article><article class="stat-card"><div class="stat-label">Completed orders</div><div class="stat-value">${completed}</div><div class="stat-foot">Based on owner records</div></article><article class="stat-card"><div class="stat-label">Published stories</div><div class="stat-value">${stories}</div><div class="stat-foot">Customer consent recorded</div></article></div>
     <section class="panel editor-panel"><div class="panel-head"><h2 id="custom-order-form-title">Add a custom order / customer story</h2><small>Internal customer details stay private</small></div><form id="custom-order-form" class="form-grid"><input type="hidden" name="id">
+      <div class="workflow-group-heading span-two"><span>01</span><div><strong>Customer & order details</strong><small>Private contact information and internal progress tracking.</small></div></div>
       <label class="field"><span>Customer full name · private</span><input name="customerName" maxlength="120" required></label>
       <label class="field"><span>Customer phone · private</span><input name="customerPhone" type="tel" maxlength="20" required></label>
       <label class="field"><span>Public display label</span><input name="customerDisplayName" maxlength="100" value="Customer" placeholder="e.g. Customer from Bhimavaram"></label>
       <label class="field"><span>Design / custom work title</span><input name="designTitle" maxlength="160" required></label>
       <label class="field"><span>Order status</span><select name="status"><option value="enquiry">Enquiry</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
+      <div class="workflow-group-heading span-two"><span>02</span><div><strong>Design media</strong><small>Attach an approved public photo or video. Upload media in the Media library first.</small></div></div>
       <label class="field"><span>Customer photo / design image</span><select name="imageMediaId"><option value="">No image</option>${imageOptions}</select></label>
       <label class="field"><span>Customer video / making video</span><select name="videoMediaId"><option value="">No video</option>${videoOptions}</select></label>
+      <div class="workflow-group-heading span-two"><span>03</span><div><strong>Private notes & publication permission</strong><small>Internal notes stay private. A public story requires explicit customer consent and completed order status.</small></div></div>
       <label class="field span-two"><span>Private design notes</span><textarea name="designNotes" maxlength="1200" rows="2"></textarea></label>
       <label class="field span-two"><span>Customer feedback · approved wording only</span><textarea name="customerFeedback" maxlength="1200" rows="3"></textarea></label>
       <label class="checkline span-two"><input name="publicConsent" type="checkbox"> Customer explicitly agreed to publish their selected story, feedback and attached media</label>
