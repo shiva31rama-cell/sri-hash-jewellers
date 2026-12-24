@@ -265,7 +265,7 @@ function renderMarketRates(data) {
   const section=$("#market-rates");
   const rates=data?.rates||[];
   if(!section)return;
-  section.hidden=!data?.enabled||rates.length===0;
+  section.dataset.available=String(Boolean(data?.enabled&&rates.length));
   $("#market-rates-grid").innerHTML=rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join("");
   $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:"";
 }
@@ -273,7 +273,6 @@ function renderCustomerStories(data) {
   const section=$("#customer-stories");
   if(!section)return;
   const stats=data?.stats||{},stories=data?.stories||[];
-  section.hidden=false;
   $("#customer-count").textContent=Number(stats.customers||0).toLocaleString("en-IN");
   $("#completed-order-count").textContent=Number(stats.completedOrders||0).toLocaleString("en-IN");
   $("#featured-story-count").textContent=Number(stats.featuredStories||0).toLocaleString("en-IN");
@@ -286,7 +285,6 @@ function renderGallery() {
   const section = $("#gallery");
   const host = $("#gallery-grid");
   if (!section || !host) return;
-  section.hidden = false;
   host.innerHTML = state.gallery.length ? state.gallery.map(item => {
     const media = item.contentType?.startsWith("video/")
       ? `<video src="${escapeHtml(item.url)}" controls playsinline preload="metadata" aria-label="${escapeHtml(item.title || "SRI HASH gallery video")}"></video>`
