@@ -732,3 +732,68 @@ td,th{border-color:#ece7dd}
  .admin-theme-control .theme-select{max-width:80px}
  .topbar-right .owner-pill{display:none}
 }
+
+
+/* Shared workflow presentation for gallery, services, locations and billing */
+.workflow-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 15px}
+.workflow-steps article{display:grid;grid-template-columns:28px minmax(0,1fr);gap:9px;align-items:start;padding:13px;border:1px solid #e5dfd3;border-radius:9px;background:#fffefa}
+.workflow-steps article>span,.workflow-group-heading>span,.bill-form-section-title>span{width:27px;height:27px;display:grid;place-items:center;border:1px solid #cbb98f;border-radius:50%;color:#977747;font:italic 12px var(--serif)}
+.workflow-steps article>div{min-width:0}
+.workflow-steps article strong{display:block;color:#2a4333;font:500 14px/1.3 var(--serif)}
+.workflow-steps article small{display:block;margin-top:4px;color:#788479;font-size:8px;line-height:1.6}
+.workflow-group-heading{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid #e8e2d7}
+.workflow-group-heading>div{display:grid;gap:3px}
+.workflow-group-heading strong{font:500 16px/1.25 var(--serif);color:#284331}
+.workflow-group-heading small{font-size:9px;line-height:1.5;color:#7e897f}
+.gallery-media-preview{min-height:120px;display:grid;place-items:center;gap:8px;overflow:hidden;padding:10px;border:1px dashed #d7ccba;border-radius:9px;background:#f7f6f0;color:#788479;font-size:9px;text-align:center}
+.gallery-media-preview img,.gallery-media-preview video{display:block;max-width:100%;width:auto;max-height:260px;object-fit:contain;border-radius:6px}
+.gallery-media-preview small{color:#718073}
+.bill-workflow-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px}
+.bill-workflow-step{display:grid;grid-template-columns:25px minmax(0,1fr);gap:8px;align-items:center;padding:10px;border:1px solid #e4e0d5;border-radius:9px;background:#f9f8f3}
+.bill-workflow-step>span{width:24px;height:24px;display:grid;place-items:center;border:1px solid #cbb98f;border-radius:50%;color:#967747;font:italic 11px var(--serif)}
+.bill-workflow-step strong{display:block;color:#294331;font:500 12px var(--serif)}
+.bill-workflow-step small{display:block;color:#7a877d;font-size:8px;line-height:1.4}
+.bill-form-section-title{display:flex;align-items:center;gap:10px;padding:14px 0 8px;border-bottom:1px solid #e6e0d5}
+.bill-form-section-title>div{display:grid;gap:3px}
+.bill-form-section-title strong{font:500 16px var(--serif);color:#294331}
+.bill-form-section-title small{font-size:9px;line-height:1.5;color:#788579}
+#gold-photo-section .panel-head h2,#gold-payment-fields .panel-head h2{font:500 17px var(--serif)}
+#gold-extra-fields-section .panel-head h2{font:500 17px var(--serif)}
+#gold-save-status{min-width:0;line-height:1.5}
+.market-provider-setup{border-radius:10px}
+.market-provider-setup p{margin:8px 0 0}
+.market-provider-setup a{font-weight:700}
+.market-provider-setup code{overflow-wrap:anywhere}
+#refresh-market-rates:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.media-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-bottom:16px}
+.media-filters .field{min-width:0}
+.media-card-info{display:grid;gap:5px;align-content:start}
+.media-card-info .media-metadata{margin:5px 0}
+.media-card-info .media-metadata summary{cursor:pointer;color:#6c795f;font-size:9px}
+.media-card-info .media-metadata form{display:grid;gap:9px;padding:10px 0}
+.product-admin-row{gap:12px}
+@media(max-width:740px){
+  .workflow-steps{grid-template-columns:1fr}
+  .workflow-steps article{padding:10px}
+  .bill-workflow-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bill-workflow-step{padding:8px}
+  .bill-form-section-title{padding-top:13px}
+  .gallery-media-preview img,.gallery-media-preview video{max-height:210px}
+  .media-filters{grid-template-columns:1fr 1fr}
+  .media-filters .field:first-child{grid-column:1/-1}
+}
+@media(max-width:380px){
+  .bill-workflow-steps{gap:5px}
+  .bill-workflow-step{grid-template-columns:22px minmax(0,1fr);gap:6px}
+  .bill-workflow-step>span{width:21px;height:21px;font-size:9px}
+  .bill-workflow-step strong{font-size:10px}
+  .bill-workflow-step small{font-size:7px}
+  .media-filters{grid-template-columns:1fr}
+  .media-filters .field:first-child{grid-column:auto}
+}
+:root[data-theme="ivory"] .workflow-steps article,:root[data-theme="ivory"] .gallery-media-preview,:root[data-theme="ivory"] .bill-workflow-step{background:#fffaf1;border-color:#e6d9c5}
+:root[data-theme="ivory"] .workflow-steps article strong,:root[data-theme="ivory"] .workflow-group-heading strong,:root[data-theme="ivory"] .bill-workflow-step strong,:root[data-theme="ivory"] .bill-form-section-title strong{color:#473522}
+:root[data-theme="dark"] .workflow-steps article,:root[data-theme="dark"] .gallery-media-preview,:root[data-theme="dark"] .bill-workflow-step{background:#1c2b22;border-color:#3d5142}
+:root[data-theme="dark"] .workflow-steps article strong,:root[data-theme="dark"] .workflow-group-heading strong,:root[data-theme="dark"] .bill-workflow-step strong,:root[data-theme="dark"] .bill-form-section-title strong{color:#efe7d7}
+:root[data-theme="dark"] .workflow-group-heading,:root[data-theme="dark"] .bill-form-section-title{border-color:#3e5143}
+:root[data-theme="dark"] .workflow-group-heading small,:root[data-theme="dark"] .bill-workflow-step small,:root[data-theme="dark"] .bill-form-section-title small{color:#bdc8bd}
