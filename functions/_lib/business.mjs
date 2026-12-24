@@ -5,7 +5,7 @@ const PAYMENT_METHODS = new Set(["cash","upi","bank_transfer","card","other"]);
 
 function paise(value, label, allowZero = true) {
   const raw = String(value ?? (allowZero ? "0" : "")).trim();
-  if (!/^\\d{1,10}(?:\\.\\d{1,2})?$/.test(raw)) throw new Error(label + " must be a valid amount with up to two decimal places.");
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw)) throw new Error(label + " must be a valid amount with up to two decimal places.");
   const [whole, fraction = ""] = raw.split(".");
   const amount = Number(whole) * 100 + Number((fraction + "00").slice(0,2));
   if (!Number.isSafeInteger(amount) || amount < 0 || (!allowZero && amount === 0)) throw new Error(label + " is outside the allowed range.");
@@ -13,7 +13,7 @@ function paise(value, label, allowZero = true) {
 }
 function mg(value, label) {
   const raw = String(value ?? "0").trim();
-  if (!/^\\d{1,7}(?:\\.\\d{1,3})?$/.test(raw)) throw new Error(label + " must be a non-negative weight with up to three decimal places.");
+  if (!/^\d{1,7}(?:\.\d{1,3})?$/.test(raw)) throw new Error(label + " must be a non-negative weight with up to three decimal places.");
   const [whole, fraction = ""] = raw.split(".");
   const result = Number(whole) * 1000 + Number((fraction + "000").slice(0,3));
   if (!Number.isSafeInteger(result)) throw new Error(label + " is outside the allowed range.");
@@ -35,7 +35,7 @@ async function rows(statement) {
 }
 function validateDate(value, label) {
   const date = text(value,10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) || new Date(date + "T00:00:00Z").toISOString().slice(0,10) !== date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date + "T00:00:00Z")) || new Date(date + "T00:00:00Z").toISOString().slice(0,10) !== date) {
     throw new Error(label + " must be a valid YYYY-MM-DD date.");
   }
   return date;
@@ -109,7 +109,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const id=newId("cus"), customerCode=code("CUS"), now=nowIso();
     await env.DB.prepare(
       "INSERT INTO business_customers(id,customer_code,full_name,phone,phone_normalized,email,address,notes,date_of_birth,anniversary_date,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
-    ).bind(id,customerCode,name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),now,now).run();
+    ).bind(id,customerCode,name,phone,phone.replace(/\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),now,now).run();
     await audit(env,admin,"customer.created","customer",id,{customerCode}).run();
     return json({ok:true,id,customerCode},201);
   }
@@ -120,7 +120,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(phone&&!validPhone(phone))return fail("Enter a valid customer phone number.",400,"VALIDATION_ERROR");
     const result=await env.DB.prepare(
       "UPDATE business_customers SET full_name=?,phone=?,phone_normalized=?,email=?,address=?,notes=?,date_of_birth=?,anniversary_date=?,updated_at=? WHERE id=? AND status='active'"
-    ).bind(name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),nowIso(),id).run();
+    ).bind(name,phone,phone.replace(/\D/g,""),text(input.email,120),text(input.address,500),text(input.notes,1000),text(input.dateOfBirth,10),text(input.anniversaryDate,10),nowIso(),id).run();
     if(!result.meta?.changes)return fail("Customer not found or archived.",404,"NOT_FOUND");
     await audit(env,admin,"customer.updated","customer",id).run();
     return json({ok:true});
@@ -152,7 +152,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(phone&&!validPhone(phone))return fail("Enter a valid supplier phone number.",400,"VALIDATION_ERROR");
     const id=newId("sup"),supplierCode=code("SUP"),now=nowIso();
     await env.DB.prepare("INSERT INTO business_suppliers(id,supplier_code,name,phone,phone_normalized,email,gstin,address,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(id,supplierCode,name,phone,phone.replace(/\\D/g,""),text(input.email,120),text(input.gstin,20).toUpperCase(),text(input.address,500),text(input.notes,1000),now,now).run();
+      .bind(id,supplierCode,name,phone,phone.replace(/\D/g,""),text(input.email,120),text(input.gstin,20).toUpperCase(),text(input.address,500),text(input.notes,1000),now,now).run();
     await audit(env,admin,"supplier.created","supplier",id,{supplierCode}).run();
     return json({ok:true,id,supplierCode},201);
   }
