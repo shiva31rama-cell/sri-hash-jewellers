@@ -350,12 +350,13 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(amount>Number(sale.total_paise)-Number(sale.paid_paise))return fail("Payment cannot exceed the outstanding invoice balance.",400,"OVERPAYMENT");
     const now=nowIso(),paymentId=newId("pay");
     const statements=[
-      env.DB.prepare("UPDATE business_sales SET paid_paise=paid_paise+?,updated_at=? WHERE id=?").bind(amount,now,id),
-      env.DB.prepare("INSERT INTO business_sale_payments(id,sale_id,method,amount_paise,reference,note,received_at,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(paymentId,id,methodName,amount,text(input.reference,100),text(input.note,300),now,now),
+      env.DB.prepare("UPDATE business_sales SET paid_paise=paid_paise+?,updated_at=? WHERE id=? AND status='issued' AND ?<=total_paise-paid_paise").bind(amount,now,id,amount),
+      env.DB.prepare("INSERT INTO business_sale_payments(id,sale_id,method,amount_paise,reference,note,received_at,created_at) SELECT ?,?,?,?,?,?,?,? WHERE changes()>0").bind(paymentId,id,methodName,amount,text(input.reference,100),text(input.note,300),now,now),
     ];
-    if(sale.customer_id)statements.push(await createCustomerLedger(env,sale.customer_id,"payment","sale",id,0,amount,"Payment against "+sale.invoice_number));
+    if(sale.customer_id)statements.push(conditionalCustomerLedger(env,sale.customer_id,"payment","sale",id,0,amount,"Payment against "+sale.invoice_number));
     statements.push(audit(env,admin,"sale.payment_received","sale",id,{paymentId,amountPaise:amount,method:methodName}));
-    await env.DB.batch(statements);
+    const results=await env.DB.batch(statements);
+    if(!results?.[0]?.meta?.changes)return fail("Payment was not recorded. The outstanding balance may have changed; refresh and retry.",409,"OVERPAYMENT");
     return json({ok:true,paymentId,balance:money(Number(sale.total_paise)-Number(sale.paid_paise)-amount)});
   }
 
