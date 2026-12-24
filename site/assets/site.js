@@ -266,7 +266,6 @@ function renderMarketRates(data) {
   const rates=data?.rates||[];
   if(!section)return;
   section.dataset.available=String(Boolean(data?.enabled));
-  section.hidden=!data?.enabled;
   $("#market-rates-grid").innerHTML=rates.length?rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join(""):'<div class="market-rate-empty"><strong>Live market references are temporarily unavailable.</strong><span>We do not display an unverified or outdated price. Contact the shop for a current quotation.</span></div>';
   $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:"Live data has not been refreshed successfully. No estimated price is shown.";
 }
