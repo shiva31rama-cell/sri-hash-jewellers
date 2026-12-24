@@ -206,3 +206,61 @@ test("authenticated catalogue creation validates required fields", async () => {
   assert.equal(payload.error.code, "VALIDATION_ERROR");
   assert.equal(db.writes.some(item => item.sql.startsWith("INSERT INTO products")), false);
 });
+
+
+test("business customer records are owner-authenticated and audited", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/customers", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { name: "Business Customer", phone: "9876543210", email: "customer@example.test" }
+  }, db);
+  assert.equal(response.status, 201);
+  assert.equal(payload.ok, true);
+  assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_customers")));
+  assert.ok(db.writes.some(item => item.sql.startsWith("INSERT INTO business_audit_log")));
+});
+
+test("business inventory endpoints reject unauthenticated requests", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("admin/business/inventory", { method: "POST", body: {
+    sku: "SHJ-TEST-1", name: "Test Ring", category: "Rings", metalType: "gold"
+  } }, db);
+  assert.equal(response.status, 401);
+  assert.equal(payload.error.code, "UNAUTHENTICATED");
+  assert.equal(db.writes.length, 0);
+});
+
+test("business purchase rejects malformed decimal amounts with HTTP 400", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/purchases", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      lines: [{
+        sku: "SHJ-TEST-2", name: "Test Chain", category: "Chains", metalType: "gold",
+        quantity: 1, grossWeight: "2.500", stoneWeight: "0.000", purityPpt: 916,
+        unitCost: "not-a-price"
+      }],
+      discount: "0", tax: "0", paid: "0"
+    }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(db.writes.length, 0);
+});
+
+test("business POS rejects empty sales without writing financial records", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/sales", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: { lines: [] }
+  }, db);
+  assert.equal(response.status, 400);
+  assert.equal(payload.error.code, "VALIDATION_ERROR");
+  assert.equal(db.writes.length, 0);
+});
