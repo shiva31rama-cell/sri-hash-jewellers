@@ -428,7 +428,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true,id,jobNumber},201);
   }
   if(path.startsWith("admin/business/karigar-jobs/")&&path.endsWith("/return")&&method==="POST"){
-    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,4_000),returned=mg(input.returnedWeight,"Returned metal weight"),wastage=mg(input.wastageWeight,"Wastage weight"),status=text(input.status,20)||"in_progress";
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000),returned=mg(input.returnedWeight,"Returned metal weight"),wastage=mg(input.wastageWeight,"Wastage weight"),status=text(input.status,20)||"in_progress";
     if(!["in_progress","returned","completed"].includes(status))return fail("Choose in progress, returned or completed.",400,"VALIDATION_ERROR");
     const job=await env.DB.prepare("SELECT id,job_number,metal_account_id,metal_issued_mg,metal_returned_mg,status FROM business_karigar_jobs WHERE id=?").bind(id).first();
     if(!job)return fail("Karigar job not found.",404,"NOT_FOUND");
@@ -467,7 +467,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true,id,repairNumber},201);
   }
   if(path.startsWith("admin/business/repairs/")&&method==="PATCH"){
-    const id=decodeURIComponent(path.split("/")[4]||""),input=await readJson(request,3_000),status=text(input.status,20),allowed=["received","in_progress","ready","delivered","cancelled"];
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,3_000),status=text(input.status,20),allowed=["received","in_progress","ready","delivered","cancelled"];
     if(!allowed.includes(status))return fail("Choose a valid repair status.",400,"VALIDATION_ERROR");
     const now=nowIso(),deliveredAt=status==="delivered"?now:"";
     const result=await env.DB.prepare("UPDATE business_repairs SET status=?,delivery_confirmed_at=?,updated_at=? WHERE id=? AND status<>'delivered'").bind(status,deliveredAt,now,id).run();
