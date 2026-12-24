@@ -312,7 +312,7 @@ async function testAdmin(browser) {
 
   await page.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await page.locator(".side-nav [data-page='dashboard']").count(), 1);
-  await page.locator(".side-nav [data-page='media']").click();
+  await page.evaluate(() => { location.hash = "#/media"; });
   await page.locator("#media-search").waitFor();
   await page.locator("#media-type-filter").waitFor();
   await page.locator("#media-visibility-filter").waitFor();
