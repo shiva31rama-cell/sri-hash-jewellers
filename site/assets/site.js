@@ -273,25 +273,26 @@ function renderCustomerStories(data) {
   const section=$("#customer-stories");
   if(!section)return;
   const stats=data?.stats||{},stories=data?.stories||[];
+  section.hidden=false;
   $("#customer-count").textContent=Number(stats.customers||0).toLocaleString("en-IN");
   $("#completed-order-count").textContent=Number(stats.completedOrders||0).toLocaleString("en-IN");
   $("#featured-story-count").textContent=Number(stats.featuredStories||0).toLocaleString("en-IN");
   $("#customer-story-grid").innerHTML=stories.length?stories.map(story=>{
     const media=story.videoUrl?`<video controls playsinline preload="metadata" poster="${escapeHtml(story.imageUrl||"")}"><source src="${escapeHtml(story.videoUrl)}" type="${escapeHtml(story.videoType||"video/mp4")}"></video>`:story.imageUrl?`<img src="${escapeHtml(story.imageUrl)}" alt="${escapeHtml(story.designTitle)}" loading="lazy">`:'<div class="customer-story-placeholder">✦</div>';
     return `<article class="customer-story-card"><div class="customer-story-media">${media}</div><div class="customer-story-copy"><span>${escapeHtml(story.customerLabel||"Customer")}</span><h3>${escapeHtml(story.designTitle)}</h3><p>${escapeHtml(story.feedback||"A custom creation completed with our team.")}</p></div></article>`;
-  }).join(""):'<div class="empty-state">Customer creations and approved stories will appear here as the owner publishes them.</div>';
+  }).join(""):'<div class="empty-state">No customer stories have been published yet. Approved creations will appear here when available.</div>';
 }
 function renderGallery() {
   const section = $("#gallery");
   const host = $("#gallery-grid");
   if (!section || !host) return;
-  section.hidden = !state.gallery.length;
-  host.innerHTML = state.gallery.map(item => {
+  section.hidden = false;
+  host.innerHTML = state.gallery.length ? state.gallery.map(item => {
     const media = item.contentType?.startsWith("video/")
       ? `<video src="${escapeHtml(item.url)}" controls playsinline preload="metadata" aria-label="${escapeHtml(item.title || "SRI HASH gallery video")}"></video>`
       : `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title || "SRI HASH Jewellers gallery image")}" loading="lazy">`;
     return `<article class="gallery-item"><div class="gallery-media">${media}</div><div class="gallery-caption"><h3>${escapeHtml(item.title || "From SRI HASH Jewellers")}</h3><p>${escapeHtml(item.caption || "")}</p></div></article>`;
-  }).join("");
+  }).join("") : '<div class="empty-state">The owner has not published gallery photographs yet. Please check back soon.</div>';
 }
 function renderLocations() {
   const host = $("#location-grid");
@@ -378,28 +379,62 @@ function setupCustomerRouting() {
   });
   navigateCustomer(customerRouteFromLocation(), { replace: true });
 }
+function applyPublicTheme(theme) {
+  const allowed=["forest","ivory","dark"];
+  const selected=allowed.includes(theme)?theme:"forest";
+  document.documentElement.dataset.theme=selected;
+  const picker=$("#public-theme-select");
+  if(picker)picker.value=selected;
+  localStorage.setItem("sri-hash-public-theme",selected);
+  if(state.profile){
+    const logoUrl=selected==="dark"&&state.profile.brandLogoDarkUrl?state.profile.brandLogoDarkUrl:state.profile.brandLogoUrl||"";
+    for(const id of ["brand-logo","footer-brand-logo"]){
+      const logo=$("#"+id);if(!logo)continue;
+      logo.hidden=!logoUrl;
+      if(logoUrl)logo.src=logoUrl;
+    }
+  }
+}
+function renderHeroShowcase() {
+  const host=$("#hero-showcase-visual");
+  if(!host)return;
+  const chosen=state.gallery.find(item=>item.contentType?.startsWith("image/")&&item.url)||
+    state.products.find(item=>item.imageUrl);
+  if(chosen){
+    const title=chosen.title||chosen.name||"Selected jewellery design";
+    const caption=chosen.caption||chosen.description||"A selected reference from SRI HASH Jewellers.";
+    host.innerHTML='<img class="hero-showcase-image" src="'+escapeHtml(chosen.url||chosen.imageUrl)+'" alt="'+escapeHtml(title)+'" fetchpriority="high"><span class="hero-photo-label">THE SRI HASH EDIT</span>';
+    $("#hero-showcase-title").textContent=title;
+    $("#hero-showcase-caption").textContent=caption;
+  }else{
+    host.innerHTML='<div class="hero-showcase-placeholder"><span>SH</span><small>JEWELLERY STUDIO</small></div><span class="hero-photo-label">THE SRI HASH EDIT</span>';
+    $("#hero-showcase-title").textContent="Considered details. Timeless design.";
+    $("#hero-showcase-caption").textContent="Explore the collection curated by SRI HASH Jewellers.";
+  }
+}
 function setupNavigation() {
-  const savedTheme = localStorage.getItem("sri-hash-public-theme") || "light";
-  document.documentElement.dataset.theme = savedTheme;
-  $("#public-theme-toggle")?.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("sri-hash-public-theme", next);
-    if(state.profile){
-      const logoUrl=next==="dark"&&state.profile.brandLogoDarkUrl?state.profile.brandLogoDarkUrl:state.profile.brandLogoUrl||"";
-      for(const id of ["brand-logo","footer-brand-logo"]){const logo=$("#"+id);if(logo){logo.hidden=!logoUrl;if(logoUrl)logo.src=logoUrl;}}
+  const savedTheme=localStorage.getItem("sri-hash-public-theme")||"forest";
+  applyPublicTheme(savedTheme);
+  $("#public-theme-select")?.addEventListener("change",event=>applyPublicTheme(event.target.value));
+  const toggle=$("#menu-toggle"),nav=$("#main-nav");
+  toggle?.addEventListener("click",()=>{
+    const open=nav.classList.toggle("open");
+    toggle.setAttribute("aria-expanded",String(open));
+    toggle.setAttribute("aria-label",open?"Close menu":"Open menu");
+  });
+  $("a",nav).forEach(link=>link.addEventListener("click",()=>{
+    nav.classList.remove("open");
+    toggle?.setAttribute("aria-expanded","false");
+    toggle?.setAttribute("aria-label","Open menu");
+  }));
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&nav?.classList.contains("open")){
+      nav.classList.remove("open");
+      toggle?.setAttribute("aria-expanded","false");
+      toggle?.setAttribute("aria-label","Open menu");
+      toggle?.focus();
     }
   });
-  const toggle = $("#menu-toggle"), nav = $("#main-nav");
-  toggle?.addEventListener("click", () => {
-    const open = nav.classList.toggle("open");
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-  });
-  $$("a", nav).forEach(link => link.addEventListener("click", () => {
-    nav.classList.remove("open");
-    toggle?.setAttribute("aria-expanded", "false");
-  }));
 }
 async function init() {
   $("#copyright-year").textContent = new Date().getFullYear();
@@ -423,29 +458,30 @@ async function init() {
 
   updateSavedFilter();
   track("page_view", "/" + activeCustomerRoute);
-  try {
-    const [profile, products, services, locations, gallery, marketRates, customerStories] = await Promise.all([
-      api("public/profile"), api("public/products"), api("public/services"), api("public/locations"), api("public/gallery"),
-      api("public/market-rates"), api("public/customer-stories")
-    ]);
-    applyProfile(profile.profile);
-    state.products = products.products || [];
-    state.services = services.services || [];
-    state.locations = locations.locations || [];
-    state.gallery = gallery.gallery || [];
-    state.marketRates = marketRates.rates || [];
-    state.customerStories = customerStories.stories || [];
-    renderCategories();
-    renderProducts();
-    renderServices();
-    renderLocations();
-    renderGallery();
-    renderMarketRates(marketRates);
-    renderCustomerStories(customerStories);
-  } catch (error) {
-    $("#product-grid").innerHTML = '<div class="empty-state">The collection is temporarily unavailable. Please contact the team directly.</div>';
-    $("#service-grid").innerHTML = '<p class="empty-state">Services could not be loaded. Please contact the team.</p>';
-    showToast(error.message);
-  }
+  const requests=await Promise.allSettled([
+    api("public/profile"),api("public/products"),api("public/services"),api("public/locations"),
+    api("public/gallery"),api("public/market-rates"),api("public/customer-stories")
+  ]);
+  const value=(index,fallback)=>requests[index].status==="fulfilled"?requests[index].value:fallback;
+  const failures=requests.filter(item=>item.status==="rejected");
+  const profile=value(0,{profile:{}}),products=value(1,{products:[]}),services=value(2,{services:[]}),
+    locations=value(3,{locations:[]}),gallery=value(4,{gallery:[]}),marketRates=value(5,{enabled:false,rates:[]}),
+    customerStories=value(6,{stories:[],stats:{}});
+  applyProfile(profile.profile||{});
+  state.products=products.products||[];
+  state.services=services.services||[];
+  state.locations=locations.locations||[];
+  state.gallery=gallery.gallery||[];
+  state.marketRates=marketRates.rates||[];
+  state.customerStories=customerStories.stories||[];
+  renderCategories();
+  renderProducts();
+  renderServices();
+  renderLocations();
+  renderGallery();
+  renderHeroShowcase();
+  renderMarketRates(marketRates);
+  renderCustomerStories(customerStories);
+  if(failures.length)showToast("Some website content could not be loaded. Other sections remain available.");
 }
 document.addEventListener("DOMContentLoaded", init);
