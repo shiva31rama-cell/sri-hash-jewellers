@@ -746,6 +746,9 @@ function bindCustomOrders() {
       const field=form.elements[map[key]||key];if(field)field.value=item[key]??"";
     }
     form.elements.publicConsent.checked=item.publicConsent;form.elements.published.checked=item.published;
+    previewMedia(imageSelect,imagePreview);previewMedia(videoSelect,videoPreview);
+    $("#custom-order-image-status").textContent=item.image_media_id?"Current photo loaded.":"No photo selected.";
+    $("#custom-order-video-status").textContent=item.video_media_id?"Current video loaded.":"No video selected.";
     $("#custom-order-form-title").textContent="Edit custom order";form.scrollIntoView({behavior:"smooth",block:"start"});
   }));
   root.querySelectorAll("[data-delete-custom-order]").forEach(button=>button.addEventListener("click",async()=>{
