@@ -1,4 +1,5 @@
 import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, isSameOrigin, safeEqual } from "../_lib/http.js";
+import { handleBusinessRequest } from "../_lib/business.mjs";
 import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
 import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
 import { normalizeGoldApiQuote, MARKET_METALS, isFreshMarketQuote, marketRefreshRetryAfterSeconds } from "../_lib/market-rates.mjs";
@@ -450,6 +451,9 @@ async function handleRequest({ request, env }) {
   if (path.startsWith("admin/")) {
     const auth = await getAdmin(request, env);
     if (auth.response) return auth.response;
+
+    const businessResponse = await handleBusinessRequest({ request, env, path, method, url, admin: auth.admin });
+    if (businessResponse) return businessResponse;
 
     if (path === "admin/dashboard" && method === "GET") {
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
