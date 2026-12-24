@@ -52,6 +52,7 @@ try {
   customer.on("pageerror", error => customerErrors.push(error.message));
   await customer.goto(BASE_URL + "/", { waitUntil: "networkidle" });
 
+  assert.equal(await customer.locator("#google-reviews, #google-review-link").count(), 0, "Google Reviews UI must be removed from the public storefront.");
   assert.equal(await customer.locator("main form").count(), 0, "The public storefront must not contain customer submission forms.");
   assert.equal(await customer.locator("#booking-form, #feedback-form, #public-gold-form").count(), 0);
   assert.equal(await customer.locator('#main-nav a[href="#booking"]').count(), 0);
@@ -90,6 +91,24 @@ try {
     locale: "en-IN",
     timezoneId: "Asia/Kolkata"
   });
+  // Stub the PDF libraries in this isolated browser test; production loads the real libraries on demand.
+  await owner.addInitScript(() => {
+    window.__downloadedPdf = "";
+    window.html2canvas = async element => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = Math.max(1400, element.scrollHeight || 1400);
+      return canvas;
+    };
+    window.jspdf = {
+      jsPDF: class {
+        setProperties() {}
+        addPage() {}
+        addImage() {}
+        save(filename) { window.__downloadedPdf = filename; }
+      }
+    };
+  });
   const ownerErrors = [];
   owner.on("pageerror", error => ownerErrors.push(error.message));
   await owner.goto(BASE_URL + "/admin/", { waitUntil: "networkidle" });
@@ -109,6 +128,8 @@ try {
   assert.match(await owner.locator("#page-content .page-head h1").textContent(), /Good to see you/i);
   assert.equal(await owner.locator(".side-nav [data-page='bookings']").count(), 0);
   assert.equal(await owner.locator(".side-nav [data-page='feedback']").count(), 0);
+  assert.equal(await owner.locator(".side-nav [data-page='reviews']").count(), 0, "Google Reviews must be removed from the owner navigation.");
+  assert.equal((await owner.request.get(BASE_URL + "/api/admin/reviews")).status(), 404, "The Google review sync API must be removed.");
 
   // Brand identity, contact details and social links are controlled by the owner profile.
   const brandUpload = await owner.request.post(BASE_URL + "/api/admin/media", {
@@ -344,6 +365,12 @@ try {
   await owner.locator("#custom-order-form").getByText("Customer full name · private").waitFor();
   await owner.locator("#page-content").getByText("Custom Temple Necklace").waitFor();
 
+  // The live-rate panel must explain the missing provider key instead of looking like a dead button.
+  await owner.locator(".side-nav [data-page='market-rates']").click();
+  await owner.locator(".market-provider-setup").waitFor();
+  assert.equal(await owner.locator(".market-provider-setup a[href='https://goldapi.dev/']").count(), 1);
+  await owner.locator(".side-nav [data-page='bills']").click();
+
   // The calculator is an estimate-only tool: it must not expose the bill-save action.
   await owner.locator(".side-nav [data-page='gold']").click();
   await owner.locator("#gold-bill-form").waitFor();
@@ -356,7 +383,7 @@ try {
   await owner.locator("#gold-extra-fields-section").waitFor({state:"visible"});
   await owner.locator("#gold-add-extra-field").click();
   await owner.locator("[data-extra-label]").fill("Exchange weight");
-  await owner.locator("[data-extra-value]").fill("2.500 g");
+  await owner.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
 
   const billResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
     data: {
@@ -384,7 +411,9 @@ try {
       upiPaid: 5000,
       upiReference: "QA-UPI-REF-001",
       otherPaid: 0,
-      extraFields: [{label:"Exchange weight",value:"2.500 g"},{label:"Order reference",value:"QA-ORDER-01"}],
+      customerNotes: "Please contact the customer before delivery.\nKeep the old-gold exchange receipt with this bill.",
+      notes: "PRIVATE_INTERNAL_NOTE_MUST_NOT_PRINT",
+      extraFields: [{label:"Exchange weight",value:"2.500 g\nCustomer-approved exchange deduction"},{label:"Order reference",value:"QA-ORDER-01"}],
       billTemplate: "classic"
     }
   });
@@ -401,6 +430,8 @@ try {
   assert.equal(billPayload.bill.businessBrandSubtitle, "JEWELLERY STUDIO");
   assert.equal(billPayload.bill.businessBrandPrimaryColor, "#183b32");
   assert.equal(billPayload.bill.extraFields[0].label, "Exchange weight");
+  assert.equal(billPayload.bill.extraFields[0].value, "2.500 g\nCustomer-approved exchange deduction");
+  assert.equal(billPayload.bill.customerNotes, "Please contact the customer before delivery.\nKeep the old-gold exchange receipt with this bill.");
   const billId = billPayload.bill.id;
 
   const additionalPayment = await owner.request.post(BASE_URL + "/api/admin/gold-bills/" + billId + "/payments", {
@@ -427,6 +458,38 @@ try {
   await owner.locator("#gold-bill-preview").getByText("QA-UPI-REF-001",{exact:true}).waitFor();
   assert.equal(await owner.locator("#gold-bill-preview .invoice-business-logo").getAttribute("src"), "/api/media/" + brandMediaId);
   assert.equal(await owner.locator("#gold-bill-preview .invoice-business-copy .eyebrow").textContent(), "JEWELLERY STUDIO");
+  const invoiceText = await owner.locator("#gold-bill-preview .invoice-paper").textContent();
+  assert.ok(invoiceText.includes("Customer-approved exchange deduction"), "Multiline custom bill details must print on the customer copy.");
+  assert.ok(invoiceText.includes("Please contact the customer before delivery."), "Customer-facing notes must print on the customer copy.");
+  assert.equal(invoiceText.includes("PRIVATE_INTERNAL_NOTE_MUST_NOT_PRINT"), false, "Private owner notes must never appear on the customer copy.");
+  await owner.locator("#gold-pdf").click();
+  await owner.waitForFunction(() => Boolean(window.__downloadedPdf && window.__downloadedPdf.endsWith(".pdf")));
+  assert.match(await owner.evaluate(() => window.__downloadedPdf), /sri-hash-.*\.pdf$/i, "PDF export must produce a named downloadable PDF.");
+
+  // The bill UI must upload six selected photos as private R2 objects and include them in the saved customer copy.
+  await owner.locator("#gold-bill-form input[name='customerName']").fill("QA Photo Customer");
+  await owner.locator("#gold-bill-form input[name='customerPhone']").fill(TEST_PHONE_B);
+  await owner.locator("#gold-bill-form input[name='ratePerGram']").fill("10000");
+  const pixelPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=", "base64");
+  await owner.locator("#gold-bill-photos").setInputFiles(Array.from({length:6},(_,index)=>({
+    name:"qa-bill-photo-"+(index+1)+".png",
+    mimeType:"image/png",
+    buffer:pixelPng
+  })));
+  assert.equal((await owner.locator("#gold-photo-count").textContent()).trim(),"6 / 6","The bill editor should accept six images.");
+  const uiPhotoBillResponse = owner.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/admin/gold-bills" && response.request().method() === "POST"
+  );
+  await owner.locator("#gold-save-button").click();
+  const uiPhotoBillHttp = await uiPhotoBillResponse;
+  assert.equal(uiPhotoBillHttp.status(),201,"Bill creation with six photos must succeed.");
+  const uiPhotoBill = (await uiPhotoBillHttp.json()).bill;
+  assert.equal(uiPhotoBill.imageMediaIds.length,6,"All six bill photos must be attached to the saved bill.");
+  assert.equal(uiPhotoBill.imageUrls.length,6,"All six private photo URLs must be present in the bill snapshot.");
+  assert.equal(await owner.locator("#gold-bill-preview .invoice-photo-grid img").count(),6,"All six photos must render in the customer bill.");
+  await owner.locator("#gold-pdf").click();
+  await owner.waitForFunction(() => Boolean(window.__downloadedPdf && window.__downloadedPdf.endsWith(".pdf")));
+  assert.match(await owner.evaluate(() => window.__downloadedPdf), /sri-hash-.*\.pdf$/i);
 
   // Silver bills use the same saved workflow, but label and calculate the selected metal.
   const silverBillResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
