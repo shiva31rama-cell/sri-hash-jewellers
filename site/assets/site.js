@@ -165,7 +165,7 @@ function applyProfile(profile) {
 }
 function renderCategories() {
   const categories = ["All", ...new Set(state.products.map(product => product.category).filter(Boolean))];
-  $("#category-list").innerHTML = categories.map(category => `<button class="category-chip ${state.category === category ? "active" : ""}" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category === "All" ? "All designs" : category)}</button>`).join("");
+  $("#category-list").innerHTML = categories.map(category => `<button class="category-chip ${state.category === category ? "active" : ""}" type="button" data-category="${escapeHtml(category)}">${escapeHtml(category === "All" ? publicText("All designs","అన్ని డిజైన్లు") : category)}</button>`).join("");
   updateSavedFilter();
   $$("#category-list [data-category]").forEach(button => button.addEventListener("click", () => {
     state.category = button.dataset.category;
@@ -226,28 +226,28 @@ function renderProducts() {
     (!state.showSaved || state.savedIds.includes(product.id))
   );
   $("#catalog-count").textContent = state.showSaved
-    ? `${list.length} saved design${list.length === 1 ? "" : "s"} on this device`
-    : `${list.length} design${list.length === 1 ? "" : "s"} shown`;
+    ? publicText(`${list.length} saved design${list.length === 1 ? "" : "s"} on this device`,`${list.length} డిజైన్లు ఈ పరికరంలో సేవ్ చేయబడ్డాయి`)
+    : publicText(`${list.length} design${list.length === 1 ? "" : "s"} shown`,`${list.length} డిజైన్లు చూపబడుతున్నాయి`);
   const empty = state.showSaved
-    ? "You have not saved any designs yet. Tap Save on a design to keep it in this list on this device."
-    : "No designs match that search. Try another term or choose a different category.";
+    ? publicText("You have not saved any designs yet. Tap Save on a design to keep it in this list on this device.","మీరు ఇంకా డిజైన్లను సేవ్ చేయలేదు. ఈ జాబితాలో ఉంచడానికి డిజైన్‌పై సేవ్ నొక్కండి.")
+    : publicText("No designs match that search. Try another term or choose a different category.","మీ శోధనకు సరిపోయే డిజైన్లు లేవు. మరో పదం లేదా వర్గాన్ని ఎంచుకోండి.");
   $("#product-grid").innerHTML = list.length ? list.map(product => {
     const saved = state.savedIds.includes(product.id);
     return `
     <article class="product-card">
       <button class="product-card-open" type="button" data-details="${escapeHtml(product.id)}" aria-label="View details for ${escapeHtml(product.name)}">
         <span class="product-visual">
-          ${product.imageUrl ? `<img src="${escapeHtml(product.imageUrl)}" alt="" loading="lazy">` : `<span class="product-placeholder" aria-label="Owner photo has not been added"><span class="placeholder-label">PHOTO TO BE ADDED</span>${iconSvg("image", "placeholder-icon")}</span>`}
+          ${product.imageUrl ? `<img src="${escapeHtml(product.imageUrl)}" alt="" loading="lazy">` : `<span class="product-placeholder" aria-label="Owner photo has not been added"><span class="placeholder-label">${publicText("PHOTO TO BE ADDED","ఫోటో త్వరలో జోడించబడుతుంది")}</span>${iconSvg("image", "placeholder-icon")}</span>`}
         </span>
         <span class="product-info">
-          <span class="product-meta"><span>${escapeHtml(product.category)}</span><span>REFERENCE DESIGN</span></span>
+          <span class="product-meta"><span>${escapeHtml(product.category)}</span><span>${publicText("REFERENCE DESIGN","నమూనా డిజైన్")}</span></span>
           <span class="product-title">${escapeHtml(product.name)}</span>
-          <span class="product-description">${escapeHtml(product.description || "Ask us about this design and current options.")}</span>
-          <span class="product-view-hint">View design details <span aria-hidden="true">↗</span></span>
+          <span class="product-description">${escapeHtml(product.description || publicText("Ask us about this design and current options.","ఈ డిజైన్ మరియు అందుబాటులో ఉన్న ఎంపికల గురించి అడగండి."))}</span>
+          <span class="product-view-hint">${publicText("View design details","డిజైన్ వివరాలు చూడండి")} <span aria-hidden="true">↗</span></span>
         </span>
       </button>
       <div class="product-card-footer">
-        <button class="save-design" type="button" data-save="${escapeHtml(product.id)}" aria-pressed="${String(saved)}" aria-label="${saved ? "Remove saved design" : "Save design"}">${iconSvg("heart")}<span>${saved ? "Saved" : "Save"}</span></button>
+        <button class="save-design" type="button" data-save="${escapeHtml(product.id)}" aria-pressed="${String(saved)}" aria-label="${saved ? publicText("Remove saved design","సేవ్ చేసిన డిజైన్ తొలగించండి") : publicText("Save design","డిజైన్ సేవ్ చేయండి")}">${iconSvg("heart")}<span>${saved ? publicText("Saved","సేవ్ చేయబడింది") : publicText("Save","సేవ్")}</span></button>
       </div>
     </article>`;
   }).join("") : `<div class="empty-state">${empty}</div>`;
@@ -258,16 +258,16 @@ function renderProducts() {
 function renderServices() {
   const iconMap = {gem:"gem",layers:"layers",wrench:"tool","package-check":"package",star:"star",sparkle:"sparkles",default:"sparkles"};
   $("#service-grid").innerHTML = state.services.length ? state.services.map((service, index) => `
-    <article class="service-card"><span class="service-number">0${index + 1} / SERVICE</span><div class="service-icon" aria-hidden="true">${iconSvg(iconMap[service.icon] || iconMap.default)}</div><h3>${escapeHtml(service.title)}</h3><p>${escapeHtml(service.description)}</p></article>
-  `).join("") : '<p class="empty-state">Services will be updated soon. Contact us to discuss your requirements.</p>';
+    <article class="service-card"><span class="service-number">0${index + 1} / ${publicText("SERVICE","సేవ")}</span><div class="service-icon" aria-hidden="true">${iconSvg(iconMap[service.icon] || iconMap.default)}</div><h3>${escapeHtml(service.title)}</h3><p>${escapeHtml(service.description)}</p></article>
+  `).join("") : '<p class="empty-state">'+publicText("Services will be updated soon. Contact us to discuss your requirements.","సేవల వివరాలు త్వరలో నవీకరించబడతాయి. మీ అవసరాల కోసం మమ్మల్ని సంప్రదించండి.")+'</p>';
 }
 function renderMarketRates(data) {
   const section=$("#market-rates");
   const rates=data?.rates||[];
   if(!section)return;
   section.dataset.available=String(Boolean(data?.enabled));
-  $("#market-rates-grid").innerHTML=rates.length?rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join(""):'<div class="market-rate-empty"><strong>Live market references are temporarily unavailable.</strong><span>We do not display an unverified or outdated price. Contact the shop for a current quotation.</span></div>';
-  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:"Live data has not been refreshed successfully. No estimated price is shown.";
+  $("#market-rates-grid").innerHTML=rates.length?rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>${publicText("per gram · spot reference","గ్రాముకు · సూచిక ధర")}</small></article>`).join(""):'<div class="market-rate-empty"><strong>'+publicText("Live market references are temporarily unavailable.","ప్రత్యక్ష మార్కెట్ ధరలు తాత్కాలికంగా అందుబాటులో లేవు.")+'</strong><span>'+publicText("We do not display an unverified or outdated price. Contact the shop for a current quotation.","ధృవీకరించని లేదా పాత ధరలను చూపించము. ప్రస్తుత ధర కోసం దుకాణాన్ని సంప్రదించండి.")+'</span></div>';
+  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:publicText("Live data has not been refreshed successfully. No estimated price is shown.","ప్రత్యక్ష ధరలు విజయవంతంగా నవీకరించబడలేదు. అంచనా ధర చూపించబడదు.");
 }
 function renderCustomerStories(data) {
   const section=$("#customer-stories");
@@ -279,8 +279,8 @@ function renderCustomerStories(data) {
   $("#featured-story-count").textContent=Number(stats.featuredStories||0).toLocaleString("en-IN");
   $("#customer-story-grid").innerHTML=stories.length?stories.map(story=>{
     const media=story.videoUrl?`<video controls playsinline preload="metadata" poster="${escapeHtml(story.imageUrl||"")}"><source src="${escapeHtml(story.videoUrl)}" type="${escapeHtml(story.videoType||"video/mp4")}"></video>`:story.imageUrl?`<img src="${escapeHtml(story.imageUrl)}" alt="${escapeHtml(story.designTitle)}" loading="lazy">`:'<div class="customer-story-placeholder">✦</div>';
-    return `<article class="customer-story-card"><div class="customer-story-media">${media}</div><div class="customer-story-copy"><span>${escapeHtml(story.customerLabel||"Customer")}</span><h3>${escapeHtml(story.designTitle)}</h3><p>${escapeHtml(story.feedback||"A custom creation completed with our team.")}</p></div></article>`;
-  }).join(""):'<div class="empty-state">No customer stories have been published yet. Approved creations will appear here when available.</div>';
+    return `<article class="customer-story-card"><div class="customer-story-media">${media}</div><div class="customer-story-copy"><span>${escapeHtml(story.customerLabel||publicText("Customer","వినియోగదారు"))}</span><h3>${escapeHtml(story.designTitle)}</h3><p>${escapeHtml(story.feedback||publicText("A custom creation completed with our team.","మా బృందంతో కలిసి ప్రత్యేక ఆభరణం రూపొందించబడింది."))}</p></div></article>`;
+  }).join(""):'<div class="empty-state">'+publicText("No customer stories have been published yet. Approved creations will appear here when available.","వినియోగదారుల కథనాలు ఇంకా ప్రచురించబడలేదు. ఆమోదించిన నమూనాలు అందుబాటులోకి వచ్చినప్పుడు ఇక్కడ కనిపిస్తాయి.")+'</div>';
 }
 function renderGallery() {
   const section = $("#gallery");
@@ -290,8 +290,8 @@ function renderGallery() {
     const media = item.contentType?.startsWith("video/")
       ? `<video src="${escapeHtml(item.url)}" controls playsinline preload="metadata" aria-label="${escapeHtml(item.title || "SRI HASH gallery video")}"></video>`
       : `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title || "SRI HASH Jewellers gallery image")}" loading="lazy">`;
-    return `<article class="gallery-item"><div class="gallery-media">${media}</div><div class="gallery-caption"><h3>${escapeHtml(item.title || "From SRI HASH Jewellers")}</h3><p>${escapeHtml(item.caption || "")}</p></div></article>`;
-  }).join("") : '<div class="empty-state">The owner has not published gallery photographs yet. Please check back soon.</div>';
+    return `<article class="gallery-item"><div class="gallery-media">${media}</div><div class="gallery-caption"><h3>${escapeHtml(item.title || publicText("From SRI HASH Jewellers","శ్రీ హాష్ జ్యువెలర్స్ నుండి"))}</h3><p>${escapeHtml(item.caption || "")}</p></div></article>`;
+  }).join("") : '<div class="empty-state">'+publicText("The owner has not published gallery photographs yet. Please check back soon.","గ్యాలరీ ఫోటోలు ఇంకా ప్రచురించబడలేదు. దయచేసి తర్వాత మళ్లీ చూడండి.")+'</div>';
 }
 function renderLocations() {
   const host = $("#location-grid");
@@ -300,13 +300,13 @@ function renderLocations() {
     const mapUrl = location.mapUrl || (index === 0 ? state.profile?.mapUrl : "");
     return `
     <article class="location-card">
-      <span class="visit-label">LOCATION 0${index + 1}</span>
+      <span class="visit-label">${publicText("LOCATION","ప్రదేశం")} 0${index + 1}</span>
       <h3>${escapeHtml(location.title)}</h3>
-      <p>${escapeHtml(location.address || "Contact us for address details")}<br>${escapeHtml(location.hours || "")}${location.phone ? `<br>${escapeHtml(location.phone)}` : ""}</p>
-      ${mapUrl ? `<a class="text-link" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">Open directions <span aria-hidden="true">↗</span></a>` : ""}
+      <p>${escapeHtml(location.address || publicText("Contact us for address details","చిరునామా వివరాల కోసం మమ్మల్ని సంప్రదించండి"))}<br>${escapeHtml(location.hours || "")}${location.phone ? `<br>${escapeHtml(location.phone)}` : ""}</p>
+      ${mapUrl ? `<a class="text-link" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener noreferrer">${publicText("Open directions","దారి వివరాలు")} <span aria-hidden="true">↗</span></a>` : ""}
     </article>
   `;
-  }).join("") : '<div class="empty-state">Location details will be updated by the business team.</div>';
+  }).join("") : '<div class="empty-state">'+publicText("Location details will be updated by the business team.","ప్రదేశ వివరాలను వ్యాపార బృందం త్వరలో నవీకరిస్తుంది.")+'</div>';
   const main = state.locations[0];
   if (main?.phone && !state.profile?.primaryPhone) $("#visit-phone").textContent = main.phone;
 }
@@ -470,6 +470,7 @@ const PUBLIC_COPY = [
   ['#youtube-link h3','Watch our videos','మా వీడియోలను చూడండి'],
   ['#youtube-link p','Explore videos published by SRI HASH Jewellers.','శ్రీ హాష్ జ్యువెలర్స్ ప్రచురించిన వీడియోలను చూడండి.']
 ];
+function publicText(english,telugu){return document.documentElement.lang==="te-IN"?telugu:english;}
 function applyPublicLanguage(language) {
   const selected=language==="te"?"te":"en";
   PUBLIC_COPY.forEach(([selector,english,telugu])=>{
@@ -487,6 +488,13 @@ function applyPublicLanguage(language) {
   const picker=$("#public-language-select");
   if(picker)picker.value=selected;
   localStorage.setItem("sri-hash-public-language",selected);
+  renderCategories();
+  renderProducts();
+  renderServices();
+  renderLocations();
+  renderGallery();
+  renderCustomerStories({stories:state.customerStories,stats:{}});
+  renderMarketRates({enabled:state.marketRatesEnabled,rates:state.marketRates});
 }
 
 function setupNavigation() {
