@@ -486,6 +486,7 @@ try {
   const uiPhotoBill = (await uiPhotoBillHttp.json()).bill;
   assert.equal(uiPhotoBill.imageMediaIds.length,6,"All six bill photos must be attached to the saved bill.");
   assert.equal(uiPhotoBill.imageUrls.length,6,"All six private photo URLs must be present in the bill snapshot.");
+  await owner.locator("#gold-bill-preview .invoice-photo-grid").waitFor({state:"visible"});
   assert.equal(await owner.locator("#gold-bill-preview .invoice-photo-grid img").count(),6,"All six photos must render in the customer bill.");
   await owner.locator("#gold-pdf").click();
   await owner.waitForFunction(() => Boolean(window.__downloadedPdf && window.__downloadedPdf.endsWith(".pdf")));
