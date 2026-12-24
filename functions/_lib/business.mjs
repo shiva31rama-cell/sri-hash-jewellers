@@ -32,6 +32,7 @@ function qty(value, label = "Quantity", max = 10000) {
 }
 function money(value) { return Number(value || 0) / 100; }
 function grams(value) { return Number(value || 0) / 1000; }
+function indiaDate(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());}
 function code(prefix) {
   return prefix + "-" + new Date().toISOString().slice(2,10).replace(/-/g,"") + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
 }
@@ -79,7 +80,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
   if (!path.startsWith("admin/business/")) return null;
 
   if (path === "admin/business/overview" && method === "GET") {
-    const today = new Date().toISOString().slice(0,10);
+    const today = indiaDate();
     const month = today.slice(0,7);
     const [salesToday,purchasesToday,salesMonth,customers,suppliers,inventory,expensesMonth,repairs,karigarJobs,stockByMetal,outstanding] = await Promise.all([
       env.DB.prepare("SELECT COALESCE(SUM(total_paise),0) AS n FROM business_sales WHERE status='issued' AND substr(sold_at,1,10)=?").bind(today).first(),
@@ -257,7 +258,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(discount>subtotal)return fail("Discount cannot exceed the purchase subtotal.",400,"VALIDATION_ERROR");
     const total=subtotal-discount+tax,paid=paise(input.paid,"Initial payment");
     if(paid>total)return fail("Initial supplier payment cannot exceed the purchase total.",400,"VALIDATION_ERROR");
-    const id=newId("pur"),purchaseNumber=code("PUR"),now=nowIso(),purchasedAt=input.purchasedAt?validateDate(input.purchasedAt,"Purchase date")+"T12:00:00.000Z":now;
+    const id=newId("pur"),purchaseNumber=code("PUR"),now=nowIso(),purchasedAt=input.purchasedAt?validateDate(input.purchasedAt,"Purchase date")+"T12:00:00.000Z":indiaDate()+"T12:00:00.000Z";
     const statements=[env.DB.prepare("INSERT INTO business_purchases(id,purchase_number,supplier_id,supplier_name_snapshot,supplier_invoice_number,status,subtotal_paise,discount_paise,tax_paise,total_paise,paid_paise,notes,purchased_at,received_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'received',?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id,purchaseNumber,supplierId||null,supplierName,text(input.supplierInvoiceNumber,100),subtotal,discount,tax,total,paid,text(input.notes,1000),purchasedAt,now,admin?.id||"",now,now)];
     for(const line of prepared){
@@ -319,7 +320,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const tax=Math.round((subtotal-discount)*taxRate/10000),total=subtotal-discount+tax,paid=paise(input.paid,"Initial payment");
     if(paid>total)return fail("Initial payment cannot exceed the invoice total.",400,"VALIDATION_ERROR");
     const method=text(input.paymentMethod,20)||"cash";if(!PAYMENT_METHODS.has(method))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
-    const id=newId("sal"),invoiceNumber=code("SHJ"),now=nowIso(),soldAt=input.soldAt?validateDate(input.soldAt,"Sale date")+"T12:00:00.000Z":now;
+    const id=newId("sal"),invoiceNumber=code("SHJ"),now=nowIso(),soldAt=input.soldAt?validateDate(input.soldAt,"Sale date")+"T12:00:00.000Z":indiaDate()+"T12:00:00.000Z";
     const statements=[env.DB.prepare("INSERT INTO business_sales(id,invoice_number,customer_id,customer_name_snapshot,customer_phone_snapshot,status,subtotal_paise,discount_paise,tax_rate_bps,tax_paise,total_paise,paid_paise,notes,sold_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'issued',?,?,?,?,?,?,?,?,?,?,?)")
       .bind(id,invoiceNumber,customerId||null,customerName,customerPhone,subtotal,discount,taxRate,tax,total,paid,text(input.notes,1000),soldAt,admin?.id||"",now,now)];
     for(const line of prepared){
@@ -368,7 +369,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const input=await readJson(request,8_000),category=text(input.category,80),description=text(input.description,300),amount=paise(input.amount,"Expense amount",false),methodName=text(input.paymentMethod,20)||"cash";
     if(!category||!description)return fail("Expense category and description are required.",400,"VALIDATION_ERROR");
     if(!PAYMENT_METHODS.has(methodName))return fail("Choose a valid payment method.",400,"VALIDATION_ERROR");
-    const id=newId("exp"),expenseNumber=code("EXP"),now=nowIso(),occurredAt=input.date?validateDate(input.date,"Expense date")+"T12:00:00.000Z":now;
+    const id=newId("exp"),expenseNumber=code("EXP"),now=nowIso(),occurredAt=input.date?validateDate(input.date,"Expense date")+"T12:00:00.000Z":indiaDate()+"T12:00:00.000Z";
     await env.DB.batch([
       env.DB.prepare("INSERT INTO business_expenses(id,expense_number,category,description,amount_paise,payment_method,reference,status,occurred_at,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'posted',?,?,?,?)")
         .bind(id,expenseNumber,category,description,amount,methodName,text(input.reference,100),occurredAt,admin?.id||"",now,now),
@@ -569,7 +570,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({accounts,outstandingReceivables:money(receivables?.n),customerAdvanceCredits:money(customerCredits?.n),outstandingPayables:money(payables?.n)});
   }
   if(path==="admin/business/accounts/opening"&&method==="POST"){
-    const input=await readJson(request,4_000),method=text(input.method,20),label=text(input.accountLabel,100),opening=paise(input.openingBalance,"Opening balance"),effective=validateDate(input.effectiveFrom||new Date().toISOString().slice(0,10),"Effective date");
+    const input=await readJson(request,4_000),method=text(input.method,20),label=text(input.accountLabel,100),opening=paise(input.openingBalance,"Opening balance"),effective=validateDate(input.effectiveFrom||indiaDate(),"Effective date");
     if(!PAYMENT_METHODS.has(method))return fail("Choose a valid payment account method.",400,"VALIDATION_ERROR");
     const id=newId("opn"),now=nowIso();
     await env.DB.batch([
@@ -581,7 +582,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
   }
 
   if(path==="admin/business/reports"&&method==="GET"){
-    const today=new Date().toISOString().slice(0,10),defaultFrom=today.slice(0,7)+"-01";
+    const today=indiaDate(),defaultFrom=today.slice(0,7)+"-01";
     const from=validateDate(url.searchParams.get("from")||defaultFrom,"Start date");
     const to=validateDate(url.searchParams.get("to")||today,"End date");
     if(from>to)return fail("Start date must be on or before the end date.",400,"VALIDATION_ERROR");
