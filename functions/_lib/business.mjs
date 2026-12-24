@@ -198,6 +198,13 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     await env.DB.batch(statements);
     return json({ok:true,id,sku},201);
   }
+  if(path.startsWith("admin/business/inventory/")&&path.endsWith("/movements")&&method==="GET"){
+    const id=decodeURIComponent(path.split("/")[3]||"");
+    const item=await env.DB.prepare("SELECT id,sku,name FROM inventory_items WHERE id=?").bind(id).first();
+    if(!item)return fail("Inventory item not found.",404,"NOT_FOUND");
+    const movements=await rows(env.DB.prepare("SELECT * FROM inventory_movements WHERE item_id=? ORDER BY created_at DESC LIMIT 300").bind(id));
+    return json({item,movements:movements.map(row=>({...row,weightGrams:grams(row.net_weight_mg_delta)}))});
+  }
   if (path.startsWith("admin/business/inventory/") && path.endsWith("/adjust") && method === "POST") {
     const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000);
     const delta=Number(input.quantityDelta),reason=text(input.reason,300);
