@@ -572,8 +572,9 @@ try {
   assert.equal(await owner.locator("#gold-extra-fields [data-extra-field]").count(),1,
     "Bill creation should show a ready-to-write owner custom detail row by default.");
   await owner.locator("#gold-add-extra-field").click();
-  await owner.locator("[data-extra-label]").fill("Exchange weight");
-  await owner.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
+  const addedBillDetail = owner.locator("#gold-extra-fields [data-extra-field]").nth(1);
+  await addedBillDetail.locator("[data-extra-label]").fill("Exchange weight");
+  await addedBillDetail.locator("[data-extra-value]").fill("2.500 g\nCustomer-approved exchange deduction");
 
   const billResponse = await owner.request.post(BASE_URL + "/api/admin/gold-bills", {
     data: {
