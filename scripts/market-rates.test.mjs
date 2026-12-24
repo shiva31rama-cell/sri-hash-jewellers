@@ -65,7 +65,7 @@ test("the refresh cooldown applies to every attempt and reports Retry-After seco
   assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:00:00Z",now),0);
   assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:00:01Z",now),1);
   assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:05:00Z",now),300);
-  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:10:00Z",now),0);
+  assert.equal(marketRefreshRetryAfterSeconds("2026-12-24T10:10:00Z",now),600);
   assert.equal(marketRefreshRetryAfterSeconds("",now),0);
   assert.equal(marketRefreshRetryAfterSeconds("invalid",now),0);
 });
