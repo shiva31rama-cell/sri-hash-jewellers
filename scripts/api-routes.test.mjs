@@ -23,6 +23,12 @@ class MockStatement {
     if (this.sql.startsWith("SELECT id,title FROM services WHERE id=? AND published=1")) {
       return this.db.service;
     }
+    if (this.sql.startsWith("SELECT id,customer_code,full_name,phone FROM business_customers WHERE id=?")) {
+      return { id: "customer-1", customer_code: "CUS-TEST", full_name: "Exchange Customer", phone: "9876543210" };
+    }
+    if (this.sql.startsWith("SELECT id,metal_type,purity_ppt FROM business_metal_accounts WHERE id=?")) {
+      return { id: "metal-1", metal_type: "gold", purity_ppt: 916 };
+    }
     if (this.sql.startsWith("SELECT id, email, active FROM admins WHERE id = ? LIMIT 1")) {
       return this.values[0] === "admin-1"
         ? { id: "admin-1", email: "owner@example.test", active: 1 }
@@ -303,4 +309,30 @@ test("payment account endpoints require an owner session", async () => {
   assert.equal(response.status, 401);
   assert.equal(payload.error.code, "UNAUTHENTICATED");
   assert.equal(db.writes.length, 0);
+});
+
+
+test("old-gold exchange computes net weight, fine weight and customer credit correctly", async () => {
+  const db = new MockD1();
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/business/exchanges", {
+    method: "POST",
+    headers: { Cookie: session.cookie },
+    body: {
+      customerId: "customer-1", metalAccountId: "metal-1", metalType: "gold",
+      grossWeight: "10.000", stoneWeight: "0.500", purityPpt: 916,
+      ratePerGram: "6500.00", deductions: "100.00",
+      itemDescription: "Old gold chain after purity test",
+      customerApproved: true
+    }
+  }, db);
+  assert.equal(response.status, 201);
+  assert.equal(payload.netWeightGrams, 9.5);
+  assert.equal(payload.fineWeightGrams, 8.702);
+  assert.equal(payload.grossValue, 56563);
+  assert.equal(payload.deductions, 100);
+  assert.equal(payload.finalValue, 56463);
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_exchanges")));
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_metal_movements")));
+  assert.ok(db.writes.some(item => item.sql.includes("INSERT INTO business_customer_ledger")));
 });
