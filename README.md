@@ -68,7 +68,6 @@ Open `/admin/`. Every `/api/admin/*` mutation requires an active owner session.
 | Metal calculator | Estimate-only calculations for gold, silver, platinum and palladium |
 | Bill creation | Save customer/item bills with photos, templates, payment records and custom fields |
 | Reports | Opt-in first-party page and product activity |
-| Customer reviews | Google review sync removed; customers use the business's official contact channels |
 
 ### Dynamic business profile
 
