@@ -157,12 +157,6 @@ function applyProfile(profile) {
   $("#social-links").innerHTML = social.filter(([,href])=>href).map(([id,href]) =>
     `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${id==="whatsapp-link"?"WhatsApp":id==="instagram-link"?"Instagram":id==="facebook-link"?"Facebook":"YouTube"} ↗</a>`
   ).join("");
-  const review = $("#google-review-link");
-  if (review && profile.googleReviewUrl) {
-    review.href = profile.googleReviewUrl;
-    review.textContent = "View Google reviews ↗";
-    review.setAttribute("aria-disabled", "false");
-  } else if (review) review.hidden = true;
   if (profile.gstinPublic && profile.gstin) {
     const legal = $("#business-legal");
     legal.hidden = false;
