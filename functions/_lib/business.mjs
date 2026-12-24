@@ -92,7 +92,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
       env.DB.prepare("SELECT COUNT(*) AS n FROM business_repairs WHERE status IN ('received','in_progress','ready')").first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM business_karigar_jobs WHERE status IN ('assigned','in_progress')").first(),
       rows(env.DB.prepare("SELECT metal_type,COALESCE(SUM(net_weight_mg*stock_quantity),0) AS total_mg,COALESCE(SUM(stock_quantity),0) AS pieces FROM inventory_items WHERE status='active' GROUP BY metal_type ORDER BY metal_type")),
-      env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_sales WHERE status='issued'").first()
+      env.DB.prepare("SELECT COALESCE((SELECT SUM(total_paise-paid_paise) FROM business_sales WHERE status='issued' AND customer_id IS NULL),0)+COALESCE((SELECT SUM(balance) FROM (SELECT SUM(debit_paise-credit_paise) AS balance FROM business_customer_ledger GROUP BY customer_id) WHERE balance>0),0) AS n").first()
     ]);
     return json({
       period:{today,month},
@@ -561,11 +561,12 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
       const openingPaise=Number(opening?.opening_balance_paise||0),inflow=Number(received?.n||0),outflow=Number(supplierPaid?.n||0)+Number(expenses?.n||0);
       return {method,accountLabel:opening?.account_label||"",openingConfigured:Boolean(opening),effectiveFrom:opening?.effective_from||"",openingBalance:money(openingPaise),receipts:money(inflow),supplierPayments:money(Number(supplierPaid?.n||0)),expenses:money(Number(expenses?.n||0)),closingBalance:money(openingPaise+inflow-outflow)};
     }));
-    const [receivables,payables]=await Promise.all([
-      env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_sales WHERE status='issued'").first(),
+    const [receivables,customerCredits,payables]=await Promise.all([
+      env.DB.prepare("SELECT COALESCE((SELECT SUM(total_paise-paid_paise) FROM business_sales WHERE status='issued' AND customer_id IS NULL),0)+COALESCE((SELECT SUM(balance) FROM (SELECT SUM(debit_paise-credit_paise) AS balance FROM business_customer_ledger GROUP BY customer_id) WHERE balance>0),0) AS n").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(-balance),0) AS n FROM (SELECT SUM(debit_paise-credit_paise) AS balance FROM business_customer_ledger GROUP BY customer_id) WHERE balance<0").first(),
       env.DB.prepare("SELECT COALESCE(SUM(total_paise-paid_paise),0) AS n FROM business_purchases WHERE status='received'").first()
     ]);
-    return json({accounts,outstandingReceivables:money(receivables?.n),outstandingPayables:money(payables?.n)});
+    return json({accounts,outstandingReceivables:money(receivables?.n),customerAdvanceCredits:money(customerCredits?.n),outstandingPayables:money(payables?.n)});
   }
   if(path==="admin/business/accounts/opening"&&method==="POST"){
     const input=await readJson(request,4_000),method=text(input.method,20),label=text(input.accountLabel,100),opening=paise(input.openingBalance,"Opening balance"),effective=validateDate(input.effectiveFrom||new Date().toISOString().slice(0,10),"Effective date");
@@ -584,10 +585,11 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     const from=validateDate(url.searchParams.get("from")||defaultFrom,"Start date");
     const to=validateDate(url.searchParams.get("to")||today,"End date");
     if(from>to)return fail("Start date must be on or before the end date.",400,"VALIDATION_ERROR");
-    const [sales,purchases,expenses,metalMovements,stock]=await Promise.all([
+    const [sales,purchases,expenses,exchanges,metalMovements,stock]=await Promise.all([
       rows(env.DB.prepare("SELECT substr(sold_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(total_paise),0) AS total,COALESCE(SUM(paid_paise),0) AS paid FROM business_sales WHERE status='issued' AND substr(sold_at,1,10) BETWEEN ? AND ? GROUP BY substr(sold_at,1,10) ORDER BY day DESC").bind(from,to)),
       rows(env.DB.prepare("SELECT substr(purchased_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(total_paise),0) AS total,COALESCE(SUM(paid_paise),0) AS paid FROM business_purchases WHERE status='received' AND substr(purchased_at,1,10) BETWEEN ? AND ? GROUP BY substr(purchased_at,1,10) ORDER BY day DESC").bind(from,to)),
       rows(env.DB.prepare("SELECT substr(occurred_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(amount_paise),0) AS total FROM business_expenses WHERE status='posted' AND substr(occurred_at,1,10) BETWEEN ? AND ? GROUP BY substr(occurred_at,1,10) ORDER BY day DESC").bind(from,to)),
+      rows(env.DB.prepare("SELECT substr(created_at,1,10) AS day,COUNT(*) AS count,COALESCE(SUM(final_value_paise),0) AS total,COALESCE(SUM(net_weight_mg),0) AS net_weight_mg FROM business_exchanges WHERE status='recorded' AND substr(created_at,1,10) BETWEEN ? AND ? GROUP BY substr(created_at,1,10) ORDER BY day DESC").bind(from,to)),
       rows(env.DB.prepare("SELECT a.metal_type,a.purity_ppt,COALESCE(SUM(m.weight_mg_delta),0) AS delta_mg FROM business_metal_movements m JOIN business_metal_accounts a ON a.id=m.account_id WHERE substr(m.created_at,1,10) BETWEEN ? AND ? GROUP BY a.metal_type,a.purity_ppt ORDER BY a.metal_type,a.purity_ppt DESC").bind(from,to)),
       rows(env.DB.prepare("SELECT metal_type,COALESCE(SUM(net_weight_mg*stock_quantity),0) AS total_mg,COALESCE(SUM(stock_quantity),0) AS pieces FROM inventory_items WHERE status='active' GROUP BY metal_type ORDER BY metal_type"))
     ]);
@@ -597,6 +599,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
       sales:{total:money(sum(sales)),paid:money(sales.reduce((v,r)=>v+Number(r.paid||0),0)),count:sales.reduce((v,r)=>v+Number(r.count||0),0),byDay:sales.map(r=>({...r,total:money(r.total),paid:money(r.paid)}))},
       purchases:{total:money(sum(purchases)),paid:money(purchases.reduce((v,r)=>v+Number(r.paid||0),0)),count:purchases.reduce((v,r)=>v+Number(r.count||0),0),byDay:purchases.map(r=>({...r,total:money(r.total),paid:money(r.paid)}))},
       expenses:{total:money(sum(expenses)),count:expenses.reduce((v,r)=>v+Number(r.count||0),0),byDay:expenses.map(r=>({...r,total:money(r.total)}))},
+      exchanges:{total:money(sum(exchanges)),count:exchanges.reduce((v,r)=>v+Number(r.count||0),0),netWeightGrams:grams(exchanges.reduce((v,r)=>v+Number(r.net_weight_mg||0),0)),byDay:exchanges.map(r=>({...r,total:money(r.total),netWeightGrams:grams(r.net_weight_mg)}))},
       metalMovements:metalMovements.map(r=>({...r,weightGrams:grams(r.delta_mg)})),
       currentStock:stock.map(r=>({...r,weightGrams:grams(r.total_mg)}))
     });
