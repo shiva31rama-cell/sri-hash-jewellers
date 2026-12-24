@@ -727,6 +727,14 @@ function bindCustomOrders() {
       const input=$("#"+id);if(input)input.disabled=!allowed;
     });
     if(!allowed){
+      if(imageSelect.value||videoSelect.value){
+        // These assets are public Media-library objects. When permission is
+        // withdrawn, remove their links from the customer-order record first.
+        imageSelect.value="";videoSelect.value="";
+        form.elements.published.checked=false;
+        previewMedia(imageSelect,imagePreview);previewMedia(videoSelect,videoPreview);
+        if(saveStatus)saveStatus.textContent="Customer permission was withdrawn. Save this order to remove its public-media references; then move unused files to Media Trash.";
+      }
       $("#custom-order-image-status").textContent="Public upload is locked until customer permission is confirmed.";
       $("#custom-order-video-status").textContent="Public upload is locked until customer permission is confirmed.";
     }else{
