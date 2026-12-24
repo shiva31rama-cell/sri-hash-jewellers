@@ -434,7 +434,7 @@ function bindMediaTrash() {
     if(!state.mediaTrash.length)return;
     if(!confirm(`Permanently delete all ${state.mediaTrash.length} files in Trash from R2? This cannot be undone.`))return;
     const original=emptyTrashButton.textContent;emptyTrashButton.disabled=true;emptyTrashButton.textContent="Deleting all…";
-    try{const result=await api("admin/media/trash/empty",{method:"POST",body:"{}"});await refreshMediaGrid();notify(`Permanently deleted ${result.deleted||0} files.`);}
+    try{const result=await api("admin/media/trash/empty",{method:"POST",body:"{}"});await refreshMediaGrid();notify(result.failedCount?`Deleted ${result.deleted||0} files; ${result.failedCount} could not be deleted. Retry those items individually.`:`Permanently deleted ${result.deleted||0} files.`);}
     catch(error){notify(error.message);}
     finally{if(emptyTrashButton.isConnected){emptyTrashButton.disabled=false;emptyTrashButton.textContent=original;}}
   };
