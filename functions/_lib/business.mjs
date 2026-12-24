@@ -370,7 +370,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     return json({ok:true,id,onHandGrams:grams(opening)},201);
   }
   if(path.startsWith("admin/business/metal-stock/")&&path.endsWith("/adjust")&&method==="POST"){
-    const id=decodeURIComponent(path.split("/")[3]||"),input=await readJson(request,4_000),weight=mg(input.weight,"Adjustment weight"),direction=text(input.direction,8),reason=text(input.reason,300);
+    const id=decodeURIComponent(path.split("/")[3]||""),input=await readJson(request,4_000),weight=mg(input.weight,"Adjustment weight"),direction=text(input.direction,8),reason=text(input.reason,300);
     if(weight<=0||!["in","out"].includes(direction)||!reason)return fail("Enter a positive adjustment weight, direction and reason.",400,"VALIDATION_ERROR");
     const delta=direction==="in"?weight:-weight,kind=direction==="in"?"adjustment_in":"adjustment_out",now=nowIso();
     const results=await env.DB.batch([
