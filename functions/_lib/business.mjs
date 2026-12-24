@@ -460,7 +460,7 @@ async function handleBusinessRequest({request,env,path,method,url,admin}) {
     if(!name||!validPhone(phone)||!description)return fail("Customer name, valid mobile number and jewellery description are required.",400,"VALIDATION_ERROR");
     const id=newId("rep"),repairNumber=code("REP"),now=nowIso(),due=input.expectedDeliveryDate?validateDate(input.expectedDeliveryDate,"Expected delivery date"):"";
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO business_repairs(id,repair_number,customer_id,customer_name_snapshot,customer_phone_snapshot,item_description,received_weight_mg,repair_charge_paise,status,expected_delivery_date,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'received',?,?,?,?,?)")
+      env.DB.prepare("INSERT INTO business_repairs(id,repair_number,customer_id,customer_name_snapshot,customer_phone_snapshot,item_description,received_weight_mg,repair_charge_paise,status,expected_delivery_date,delivery_confirmed_at,notes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'received',?,?,?,?,?)")
         .bind(id,repairNumber,customerId||null,name,phone,description,received,charge,due,"",text(input.notes,800),now,now),
       audit(env,admin,"repair.created","repair",id,{repairNumber,receivedWeightMg:received})
     ]);
