@@ -133,7 +133,7 @@ function shell() {
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
     ["BUSINESS OPERATIONS",["customers","suppliers","inventory","metal-stock","purchases","pos","expenses","karigars","jobs","repairs"]],
     ["BILLING",["market-rates","gold","bills"]],
-    ["BUSINESS & INSIGHTS",["media","analytics","settings"]]
+    ["BUSINESS & INSIGHTS",["business-reports","media","analytics","settings"]]
   ];
   const links = navGroups.map(([heading,ids]) => `<div class="nav-group"><span class="nav-group-title">${heading}</span>${ids.map(id=>{const item=NAV.find(row=>row[0]===id);return item?`<button type="button" data-page="${id}" class="${state.page===id?"active":""}"><span class="nav-icon">${iconSvg(item[2])}</span><span>${item[1]}</span></button>`:"";}).join("")}</div>`).join("");
   const mobilePrimary=MOBILE_PRIMARY.map(id=>{const item=NAV.find(row=>row[0]===id);return `<button type="button" data-page="${id}" class="${state.page===id?"active":""}">${iconSvg(item[2])}<span>${item[1]}</span></button>`;}).join("");
@@ -1289,7 +1289,7 @@ async function renderPage() {
     if(state.page==="karigars") { const d=await api("admin/business/karigars");state.karigars=d.karigars||[];content.innerHTML=renderKarigars();bindKarigars(); }
     if(state.page==="jobs") { await Promise.all([loadKarigarData(),loadMetalData()]);content.innerHTML=renderJobs();bindJobs(); }
     if(state.page==="repairs") { const [r,c]=await Promise.all([api("admin/business/repairs"),api("admin/business/customers")]);state.repairs=r.repairs||[];state.customers=c.customers||[];content.innerHTML=renderRepairs();bindRepairs(); }
-    if(state.page==="business-reports") { const now=new Date().toISOString().slice(0,10);await loadBusinessReports(now.slice(0,8)+"01",now);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
+    if(state.page==="business-reports") { const now=new Date().toISOString().slice(0,10),from=state.businessReports?.from||now.slice(0,8)+"01",to=state.businessReports?.to||now;await loadBusinessReports(from,to);content.innerHTML=renderBusinessReports();bindBusinessReports(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
