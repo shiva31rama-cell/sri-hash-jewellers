@@ -1001,3 +1001,9 @@ body{background:var(--paper);color:var(--ink);letter-spacing:.002em}
 .nav-cta span{color:var(--brand-accent,#b99a62)}
 :root[data-theme="dark"] .product-info h3,:root[data-theme="dark"] .service-card h3,:root[data-theme="dark"] .visit-panel h3,:root[data-theme="dark"] .customer-story-copy h3,:root[data-theme="dark"] .gallery-caption h3{color:#f1eadf}
 :root[data-theme="dark"] .market-rate-card>span,:root[data-theme="dark"] .market-rate-card strong{color:#fff8e9}
+
+
+/* English / Telugu language selector */
+.language-control{display:inline-flex;align-items:center}
+.language-select{min-height:36px;max-width:96px;padding:0 25px 0 9px;border:1px solid rgba(185,154,98,.5);border-radius:6px;background:rgba(255,254,250,.78);color:#365141;font:600 10px var(--sans);cursor:pointer}
+@media(max-width:980px){.language-select{max-width:112px}.main-nav .language-control,.main-nav .theme-control{margin-top:3px}}
