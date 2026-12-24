@@ -467,6 +467,50 @@ try {
   assert.equal((await storedSilverBillResponse.json()).bill.metalType,"silver");
   const allBillsResponse=await owner.request.get(BASE_URL+"/api/admin/gold-bills");
   assert.equal((await allBillsResponse.json()).bills.some(item=>item.id===silverBillPayload.bill.id&&item.metal_type==="silver"),true);
+  // Exercise the actual Business profile UI upload flow, not only the media API.
+  await owner.locator(".side-nav [data-page='settings']").click();
+  await owner.locator("#settings-form").waitFor();
+  const uiLogoBytes = await owner.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#b79a62";
+    context.fillRect(0, 0, 32, 32);
+    context.fillStyle = "#233b32";
+    context.beginPath();
+    context.arc(16, 16, 9, 0, Math.PI * 2);
+    context.fill();
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  await owner.locator("#settings-form input[name='brandLogoFile']").setInputFiles({
+    name: "integration-ui-logo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(uiLogoBytes)
+  });
+  await owner.locator('[data-selected-preview="brandLogoFile"]').waitFor({state:"visible"});
+  const uiLogoUpload = owner.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/admin/media" && response.request().method() === "POST"
+  );
+  const uiProfileSave = owner.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/admin/settings" && response.request().method() === "PUT"
+  );
+  await owner.locator("#settings-form button[type='submit']").click();
+  assert.equal((await uiLogoUpload).status(), 201, "Business profile logo must upload to R2.");
+  assert.equal((await uiProfileSave).status(), 200, "Business profile must save the uploaded logo media ID.");
+  const uiLogoPublicProfile = await owner.request.get(BASE_URL + "/api/public/profile");
+  assert.equal(uiLogoPublicProfile.status(), 200);
+  const uiLogoPublicPayload = await uiLogoPublicProfile.json();
+  assert.ok(uiLogoPublicPayload.profile.brandLogoUrl, "Public profile must expose the saved logo URL.");
+  assert.match(uiLogoPublicPayload.profile.brandLogoUrl, /^\/api\/media\//);
+  await owner.setViewportSize({width:390,height:844});
+  assert.equal(await owner.locator("#topbar-logout").isVisible(), true, "Sign out must remain visible on mobile layouts.");
+  await owner.locator("#topbar-logout").click();
+  await owner.locator("#auth-form").waitFor();
+  const signedOutSession = await owner.request.get(BASE_URL + "/api/admin/session");
+  assert.equal(signedOutSession.status(), 401, "Sign out must invalidate the owner session.");
+
   const clearCurrentBrandLogo = await owner.request.put(BASE_URL + "/api/admin/settings", {data:{profile:{brandLogoMediaId:""}}});
   assert.equal(clearCurrentBrandLogo.status(), 200);
   const trashBillLogo = await owner.request.delete(BASE_URL + "/api/admin/media/" + brandMediaId);
@@ -480,6 +524,8 @@ try {
       "customer booking and feedback APIs return 410 without writes",
       "public business profile exposes owner-configured social links",
       "owner setup, authenticated session and reload",
+      "business profile logo picker preview, R2 upload and public publishing",
+      "visible mobile sign-out control and session invalidation",
       "owner can dynamically publish Instagram and YouTube links",
       "owner catalogue create, edit and public visibility",
       "gold calculator is non-saving and payment-free",
