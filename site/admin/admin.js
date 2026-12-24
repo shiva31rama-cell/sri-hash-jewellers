@@ -551,8 +551,11 @@ function renderGallery() {
     <section class="panel editor-panel"><div class="panel-head"><div><span class="dashboard-kicker">GALLERY EDITOR</span><h2 id="gallery-form-title">Add a gallery item</h2><small>Only active public media can be published.</small></div><span class="pill">CUSTOMER VIEW</span></div>
       <div class="panel-body"><form id="gallery-form" class="form-grid">
         <input type="hidden" name="id">
-        <label class="field span-two"><span>Choose media file *</span><select name="mediaId" id="gallery-media-select" required><option value="">Choose an image or video</option>${mediaOptions}</select><small class="field-help">Files that are private, trashed or not yet uploaded will not appear here.</small></label>
-        <div class="gallery-media-preview span-two" id="gallery-media-preview"><span>Select a media file to preview it here.</span></div>
+        <div class="gallery-media-workflow span-two">
+          <label class="field"><span>Choose existing public media *</span><select name="mediaId" id="gallery-media-select" required><option value="">Choose an image or video</option>${mediaOptions}</select><small class="field-help">Only active public files appear here.</small></label>
+          <label class="field"><span>Or upload a new image / video</span><input id="gallery-media-upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"><small class="field-help">Images up to 8 MB · videos up to 15 MB.</small><small id="gallery-upload-status" class="form-inline-status" role="status" aria-live="polite">Choose existing media or upload a new file.</small></label>
+          <div class="gallery-media-preview span-two" id="gallery-media-preview"><span>Select a media file to preview it here.</span></div>
+        </div>
         <label class="field"><span>Gallery title</span><input name="title" maxlength="120" placeholder="e.g. Traditional craftsmanship"></label>
         <label class="field"><span>Display order</span><input name="sortOrder" type="number" min="0" value="0"><small class="field-help">Lower numbers appear first.</small></label>
         <label class="field span-two"><span>Customer-facing caption</span><textarea name="caption" maxlength="500" rows="2" placeholder="A short, accurate caption about this photograph or video."></textarea></label>
@@ -570,6 +573,7 @@ async function refreshGallery() {
 }
 function bindGalleryForm() {
   const form=$("#gallery-form"),mediaSelect=$("#gallery-media-select"),preview=$("#gallery-media-preview"),saveStatus=$("#gallery-save-status");
+  const uploadInput=$("#gallery-media-upload"),uploadStatus=$("#gallery-upload-status");
   const showPreview=()=>{
     const media=state.media.find(item=>item.id===mediaSelect?.value);
     if(!preview)return;
@@ -580,6 +584,27 @@ function bindGalleryForm() {
       :'<video src="'+esc(url)+'" controls playsinline preload="metadata"></video><small>'+esc(media.file_name)+'</small>';
   };
   mediaSelect?.addEventListener("change",showPreview);
+  uploadInput?.addEventListener("change",async()=>{
+    const file=uploadInput.files?.[0];if(!file)return;
+    const allowed=["image/jpeg","image/png","image/webp","image/avif","video/mp4","video/webm"];
+    if(!allowed.includes(file.type)){uploadStatus.textContent="Choose JPG, PNG, WEBP, AVIF, MP4 or WEBM.";uploadInput.value="";return;}
+    const limit=file.type.startsWith("video/")?15*1024*1024:8*1024*1024;
+    if(file.size>limit){uploadStatus.textContent="The selected file exceeds the "+(limit/1024/1024)+" MB limit.";uploadInput.value="";return;}
+    uploadInput.disabled=true;uploadStatus.textContent="Optimizing and uploading to public Media library…";
+    try{
+      const prepared=await prepareMediaUpload([file]);
+      const result=await api("admin/media",{method:"POST",body:prepared});
+      const media=result.media?.[0];if(!media?.id)throw new Error("Upload finished without a saved media ID.");
+      await refreshMedia();
+      if(![...mediaSelect.options].some(option=>option.value===media.id)){
+        const option=document.createElement("option");option.value=media.id;option.textContent=media.fileName||file.name;mediaSelect.appendChild(option);
+      }
+      mediaSelect.value=media.id;showPreview();
+      uploadStatus.textContent="Uploaded and selected: "+(media.fileName||file.name);
+      notify("Gallery media uploaded and selected.");
+    }catch(error){uploadStatus.textContent=error.message;notify(error.message);}
+    finally{uploadInput.disabled=false;}
+  });
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     const values=Object.fromEntries(new FormData(form).entries());
@@ -595,6 +620,8 @@ function bindGalleryForm() {
   });
   $("#reset-gallery").addEventListener("click",()=>{
     form.reset();form.elements.id.value="";$("#gallery-form-title").textContent="Add a gallery item";
+    if(uploadInput)uploadInput.value="";
+    if(uploadStatus)uploadStatus.textContent="Choose existing media or upload a new file.";
     if(saveStatus)saveStatus.textContent="";showPreview();
   });
   root.querySelectorAll("[data-edit-gallery]").forEach(button=>button.addEventListener("click",()=>{
