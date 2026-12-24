@@ -1,13 +1,12 @@
-# Customer website
+# Public storefront and owner workspace assets
 
-Cloudflare Pages serves the public customer application from this folder.
+This directory is served as public static assets by Cloudflare Workers Static Assets.
 
-- `index.html` — storefront structure and customer-facing sections.
-- `assets/site.css` — responsive customer styles and theme support.
-- `assets/site.js` — D1 API integration, catalogue rendering, appointment requests, feedback and consent-based analytics.
-- `assets/gold-math.js` — shared gold-value calculation helpers.
-- `admin/` — separate owner workspace interface. Server-side API authentication is the security boundary; the page path itself is not private.
+- `index.html` — read-only customer showcase.
+- `assets/site.css` / `assets/site.js` — customer interface and public, read-only API integration.
+- `assets/gold-math.js` — legacy/public math helper retained only if referenced by the site; owner Gold Desk calculation is authoritative.
+- `admin/` — public static shell for the private owner workspace. Access control is enforced by authenticated `/api/admin/*` routes, not by hiding this folder.
+- `_headers` — response security headers.
+- `_routes.json` — legacy Pages routing file; excluded from Workers Static Assets using `.assetsignore`.
 
-Do not place credentials, admin secrets or private customer information in this folder. Everything here is publicly served.
-
-Products and public gallery assets are served through the API after an owner publishes them. Customer feedback photos and gold-bill photos are private and require an authenticated owner session. These upload/view flows remain unavailable until the R2 `MEDIA` binding is configured.
+The customer website contains no appointment, feedback or gold-calculator form. Customers browse published content and use the owner-managed WhatsApp, Instagram and YouTube links. Do not store credentials, private customer information or secrets in this directory.

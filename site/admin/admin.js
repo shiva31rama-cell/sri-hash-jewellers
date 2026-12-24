@@ -1,14 +1,14 @@
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], bookings: [], feedback: [], media: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], gallery: [], dashboard: null, analytics: null, reviews: [] };
 const NAV = [
-  ["dashboard","Overview","grid"],["bookings","Appointments","calendar"],["products","Catalogue","gem"],["gallery","Gallery","image"],
-  ["services","Services","sparkles"],["locations","Locations","map-pin"],["feedback","Feedback","message"],
+  ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
+  ["services","Services","sparkles"],["locations","Locations","map-pin"],
   ["gold","Gold calculator","calculator"],["bills","Bill creation","file-text"],
   ["reviews","Google reviews","star"],["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
-const MOBILE_PRIMARY=["dashboard","bookings","products","feedback"];
-const MOBILE_MORE=["gallery","services","locations","gold","bills","reviews","media","analytics","settings"];
+const MOBILE_PRIMARY=["dashboard","products","gold","bills"];
+const MOBILE_MORE=["gallery","services","locations","reviews","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -43,7 +43,7 @@ function renderAuth(mode = "login", message = "") {
     <div class="auth-wrap">
       <section class="auth-brand-panel">
         <a class="auth-brand" href="/"><span><strong>SRI HASH</strong><small>JEWELLERS</small></span></a>
-        <div class="auth-pitch"><span class="auth-eyebrow">OWNER WORKSPACE</span><h1>One place to manage<br><em>your business.</em></h1><p>Manage appointment requests, update your catalogue and business information, review customer feedback and understand how customers use your website.</p></div>
+        <div class="auth-pitch"><span class="auth-eyebrow">OWNER WORKSPACE</span><h1>One place to manage<br><em>your business.</em></h1><p>Manage your jewellery catalogue, business information, photographs, gold calculations and customer bills.</p></div>
         <div class="auth-bottom">PRIVATE ACCESS · SRI HASH JEWELLERS</div>
       </section>
       <section class="auth-panel">
@@ -81,7 +81,6 @@ function renderAuth(mode = "login", message = "") {
 function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
-    ["CUSTOMERS",["bookings","feedback"]],
     ["STOREFRONT",["products","gallery","services","locations"]],
     ["BILLING",["gold","bills"]],
     ["BUSINESS & INSIGHTS",["reviews","media","analytics","settings"]]
@@ -163,72 +162,26 @@ function pageHeader(label, title, description, action = "") {
   return `<div class="page-head"><div><div class="eyebrow">${esc(label)}</div><h1>${esc(title)}</h1><p>${esc(description || "")}</p></div>${action}</div>`;
 }
 function renderDashboard() {
-  const stats = state.dashboard?.stats || {};
-  const recent = state.dashboard?.recentBookings || [];
-  const events = state.dashboard?.eventTotals || [];
-  const bookingRows = recent.length ? recent.map(item => `<tr><td><div class="table-primary">${esc(item.customer_name)}</div><div class="table-sub">${esc(item.reference_code)}</div></td><td>${esc(item.service_name)}</td><td>${moneyDate(item.appointment_date)} · ${esc(item.appointment_time)}</td><td><span class="pill ${esc(item.status)}">${nice(item.status)}</span></td><td><button class="action-btn" data-open-bookings="1">View</button></td></tr>`).join("") : '<tr><td colspan="5"><div class="blank-state">No appointments yet.</div></td></tr>';
-  const eventRows = events.map(item => `<div class="bar-row"><span>${nice(item.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(item.total)/(Math.max(...events.map(e=>Number(e.total)),1))*100))}%"></div></div><strong>${item.total}</strong></div>`).join("");
+  const stats=state.dashboard?.stats||{},events=state.dashboard?.eventTotals||[];
+  const maxEvent=Math.max(...events.map(item=>Number(item.total)),1);
+  const eventRows=events.map(item=>`<div class="bar-row"><span>${nice(item.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(item.total)/maxEvent*100))}%"></div></div><strong>${item.total}</strong></div>`).join("");
   return `
-    ${pageHeader("BUSINESS AT A GLANCE","Good to see you.","A live overview of website activity, appointments and customer feedback.")}
+    ${pageHeader("BUSINESS AT A GLANCE","Good to see you.","Manage the public jewellery showcase, business information and private billing workspace.")}
     <div class="stat-grid">
-      <article class="stat-card"><div class="stat-label">Website views · 30 days</div><div class="stat-value">${Number(stats.pageViews30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Page views recorded by this website</div></article>
-      <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Distinct session IDs · not people</div></article>
-      <article class="stat-card"><div class="stat-label">Pending appointments</div><div class="stat-value">${stats.pendingBookings||0}</div><div class="stat-foot">Requests waiting for your response</div></article>
-      <article class="stat-card"><div class="stat-label">New customer feedback</div><div class="stat-value">${stats.newFeedback||0}</div><div class="stat-foot">Private website feedback to review</div></article>
+      <article class="stat-card"><div class="stat-label">Website views · 30 days</div><div class="stat-value">${Number(stats.pageViews30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Opt-in page views</div></article>
+      <article class="stat-card"><div class="stat-label">Opt-in browser sessions · 30 days</div><div class="stat-value">${Number(stats.uniqueVisitors30d||0).toLocaleString("en-IN")}</div><div class="stat-foot">Session IDs, not people</div></article>
+      <article class="stat-card"><div class="stat-label">Published designs</div><div class="stat-value">${Number(stats.publishedProducts||0).toLocaleString("en-IN")}</div><div class="stat-foot">Customer-facing catalogue</div></article>
+      <article class="stat-card"><div class="stat-label">Saved bills</div><div class="stat-value">${Number(stats.totalBills||0).toLocaleString("en-IN")}</div><div class="stat-foot">Private estimates and customer bills</div></article>
     </div>
     <div class="dashboard-grid">
-      <section class="panel"><div class="panel-head"><h2>Recent appointment requests</h2><button class="action-btn" data-open-bookings="1">All appointments ↗</button></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Service</th><th>Preferred slot</th><th>Status</th><th></th></tr></thead><tbody>${bookingRows}</tbody></table></div></section>
-      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows || '<p class="subtle">Activity will appear as customers use the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are first-party and approximate. Session totals count opt-in browser session identifiers, not verified people.</p></div></section>
-    </div>
-    <div class="notice" style="margin-top:17px">Appointment requests are not automatically confirmed. Review each request and mark it confirmed only after you have contacted the customer and agreed on the date and time.</div>`;
-}
-function renderBookings() {
-  return `
-    ${pageHeader("CUSTOMER RELATIONSHIPS","Appointment requests","Review requests, contact customers and confirm only the slots you have agreed.")}
-    <div class="toolbar"><div class="toolbar-left"><select id="booking-filter" class="select-small"><option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div><div class="toolbar-right"><button class="action-btn" id="refresh-bookings">Refresh list ↻</button></div></div>
-    <section class="panel"><div class="table-wrap"><table><thead><tr><th>Reference / Customer</th><th>Contact</th><th>Service</th><th>Preferred date</th><th>Time</th><th>Status</th><th>Action</th></tr></thead><tbody id="booking-rows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div></section>
-    <div class="notice" style="margin-top:15px">Confirming an appointment reserves that date and time in the website database. If that slot is already confirmed for another customer, the system will reject the duplicate confirmation.</div>`;
-}
-async function refreshBookings() {
-  const status = $("#booking-filter")?.value || "";
-  const result = await api(`admin/bookings${status ? `?status=${encodeURIComponent(status)}` : ""}`);
-  state.bookings = result.bookings || [];
-  const target = $("#booking-rows");
-  if (!target) return;
-  target.innerHTML = state.bookings.length ? state.bookings.map(item => `
-    <tr><td><div class="table-primary">${esc(item.reference_code)}</div><div class="table-sub">${esc(item.customer_name)} · ${moneyDate(item.created_at)}</div></td>
-    <td><div>${esc(item.phone)}</div>${item.email ? `<div class="table-sub">${esc(item.email)}</div>` : ""}</td><td>${esc(item.service_name)}</td><td>${esc(item.appointment_date)}</td><td>${esc(item.appointment_time)}</td><td><span class="pill ${esc(item.status)}">${nice(item.status)}</span></td>
-    <td><button class="action-btn" data-booking-edit="${esc(item.id)}">Manage</button></td></tr>
-  `).join("") : '<tr><td colspan="7"><div class="blank-state">No appointment requests in this view.</div></td></tr>';
-  target.querySelectorAll("[data-booking-edit]").forEach(button => button.addEventListener("click", () => openBookingEditor(button.dataset.bookingEdit)));
-}
-function openBookingEditor(id) {
-  const item = state.bookings.find(row => row.id === id);
-  if (!item) return;
-  const host = $("#booking-editor");
-  if (!host) return;
-  host.innerHTML = `
-    <section class="panel editor-panel"><div class="panel-head"><h2>Manage ${esc(item.reference_code)}</h2><button class="action-btn" id="close-book-editor">Close</button></div>
-    <div class="panel-body"><div class="form-grid">
-      <div><span class="subtle">CUSTOMER</span><p class="table-primary">${esc(item.customer_name)}</p><p class="subtle">${esc(item.phone)} ${item.email ? "· "+esc(item.email) : ""}</p></div>
-      <div><span class="subtle">REQUESTED SERVICE</span><p class="table-primary">${esc(item.service_name)}</p><p class="subtle">${esc(item.message || "No additional notes.")}</p></div>
-      <label class="field"><span>Appointment date</span><input id="edit-book-date" type="date" value="${esc(item.appointment_date)}"></label>
-      <label class="field"><span>Appointment time</span><input id="edit-book-time" type="time" value="${esc(item.appointment_time)}"></label>
-      <label class="field"><span>Status</span><select id="edit-book-status">${["pending","confirmed","rejected","completed","cancelled"].map(status => `<option value="${status}" ${item.status===status?"selected":""}>${nice(status)}</option>`).join("")}</select></label>
-      <label class="field"><span>Internal note · not visible to customer</span><input id="edit-book-note" maxlength="700" value="${esc(item.admin_note)}" placeholder="Add a private note"></label>
-    </div><div class="form-actions"><button class="primary-btn" id="save-booking">Save appointment</button><a class="secondary-btn" href="https://wa.me/${esc(String(item.phone).replace(/\D/g,""))}?text=${encodeURIComponent(`Hello ${item.customer_name}, regarding your SRI HASH appointment request ${item.reference_code}.`)}" target="_blank" rel="noopener">Contact on WhatsApp ↗</a></div></div></section>`;
-  $("#close-book-editor").addEventListener("click", () => host.innerHTML = "");
-  $("#save-booking").addEventListener("click", async () => {
-    try {
-      await api(`admin/bookings/${encodeURIComponent(id)}`, {method:"PATCH",body:JSON.stringify({
-        status:$("#edit-book-status").value,date:$("#edit-book-date").value,time:$("#edit-book-time").value,adminNote:$("#edit-book-note").value
-      })});
-      notify("Appointment updated.");
-      host.innerHTML = "";
-      await refreshBookings();
-      await loadData();
-    } catch(error) { notify(error.message); }
-  });
+      <section class="panel"><div class="panel-head"><h2>Owner workspace</h2><small>Quick access</small></div><div class="panel-body"><div class="item-list">
+        <div class="list-item"><div><div class="item-title">Jewellery catalogue</div><div class="item-meta">Add, edit, publish or hide designs.</div></div><button class="action-btn" data-open-page="products">Manage</button></div>
+        <div class="list-item"><div><div class="item-title">Media library</div><div class="item-meta">Manage photographs and business assets.</div></div><button class="action-btn" data-open-page="media">Open</button></div>
+        <div class="list-item"><div><div class="item-title">Gold calculator</div><div class="item-meta">Estimate metal value without creating a bill.</div></div><button class="action-btn" data-open-page="gold">Calculate</button></div>
+        <div class="list-item"><div><div class="item-title">Customer bill creation</div><div class="item-meta">Record customer, item, photos and payments.</div></div><button class="action-btn" data-open-page="bills">Create bill</button></div>
+      </div></div></section>
+      <section class="panel"><div class="panel-head"><h2>Website activity</h2><small>Last 30 days</small></div><div class="panel-body"><div class="bar-list">${eventRows||'<p class="subtle">Activity will appear as customers browse the website.</p>'}</div><p class="subtle" style="margin:18px 0 0">Analytics are opt-in. Session totals are not verified people.</p></div></section>
+    </div>`;
 }
 function renderProducts() {
   return `
@@ -315,7 +268,7 @@ function renderLocations() {
       <label class="field"><span>Contact phone</span><input name="phone" maxlength="30" placeholder="+91…"></label>
       <label class="field span-two"><span>Full address / service area</span><textarea name="address" maxlength="300" placeholder="Enter a real address only when confirmed"></textarea></label>
       <label class="field span-two"><span>Google Maps directions URL</span><input name="mapUrl" type="url" maxlength="500" placeholder="https://maps.google.com/…"></label>
-      <label class="field"><span>Business hours</span><input name="hours" maxlength="120" placeholder="By appointment"></label>
+      <label class="field"><span>Business hours</span><input name="hours" maxlength="120" placeholder="Contact via WhatsApp or social media"></label>
       <label class="field"><span>Display order</span><input name="sortOrder" type="number" value="0"></label>
       <label class="checkline span-two"><input name="published" type="checkbox" checked> Show on website</label>
       <div class="form-actions span-two"><button class="primary-btn" type="submit">Save location</button><button class="secondary-btn" id="reset-location" type="button">Clear</button></div>
@@ -329,42 +282,63 @@ function bindLocationForm() {
   root.querySelectorAll("[data-edit-location]").forEach(button=>button.addEventListener("click",()=>{const item=state.locations.find(row=>row.id===button.dataset.editLocation);if(!item)return;for(const key of ["id","title","phone","address","mapUrl","hours","sortOrder"])form.elements[key].value=item[key]??"";form.elements.published.checked=item.published;$("#location-form-title").textContent="Edit location";form.scrollIntoView({behavior:"smooth",block:"center"});}));
   root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});await loadData();navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}}));
 }
-function renderFeedback() {
-  return `
-    ${pageHeader("CUSTOMER VOICE","Private feedback inbox","Read customer comments and uploaded photos. These messages are private website feedback—not public Google reviews.")}
-    <div class="toolbar"><div class="toolbar-left"><select id="feedback-filter" class="select-small"><option value="">All feedback</option><option value="new">New</option><option value="reviewed">Reviewed</option><option value="archived">Archived</option></select></div><button id="refresh-feedback" class="action-btn">Refresh ↻</button></div>
-    <div id="feedback-list"><div class="blank-state">Loading customer feedback…</div></div>`;
-}
-async function refreshFeedback() {
-  const result=await api("admin/feedback");state.feedback=result.feedback||[];
-  const filter=$("#feedback-filter")?.value||"";const list=state.feedback.filter(item=>!filter||item.status===filter);
-  const target=$("#feedback-list");if(!target)return;
-  target.innerHTML=list.length?list.map(item=>`<article class="review-card"><div class="review-top"><div><strong>${esc(item.customer_name)}</strong><div class="table-sub">${moneyDate(item.created_at)} · ${esc(item.phone||"No phone provided")}</div></div><div><div class="review-stars">${"★".repeat(item.rating)}<span style="color:#ddd6c9">${"★".repeat(5-item.rating)}</span></div><span class="pill ${esc(item.status)}">${nice(item.status)}</span></div></div><p>${esc(item.message)}</p>${item.media?.length?`<div class="media-grid">${item.media.map(media=>`<a href="${esc(media.url)}" target="_blank" rel="noopener"><img src="${esc(media.url)}" alt="Customer feedback photo" style="width:100%;height:110px;object-fit:cover"></a>`).join("")}</div>`:""}<div class="form-actions"><select class="select-small" data-feedback-status="${esc(item.id)}"><option value="new" ${item.status==="new"?"selected":""}>New</option><option value="reviewed" ${item.status==="reviewed"?"selected":""}>Reviewed</option><option value="archived" ${item.status==="archived"?"selected":""}>Archived</option></select><a class="secondary-btn" href="https://wa.me/${esc(String(item.phone||"").replace(/\D/g,""))}" target="_blank" rel="noopener" ${item.phone?"":"hidden"}>Contact customer ↗</a><button class="action-btn danger" data-delete-feedback="${esc(item.id)}">Delete</button></div></article>`).join(""):'<div class="blank-state"><strong>No feedback in this view.</strong>New customer feedback will appear here.</div>';
-  target.querySelectorAll("[data-feedback-status]").forEach(select=>select.addEventListener("change",async()=>{try{await api(`admin/feedback/${encodeURIComponent(select.dataset.feedbackStatus)}`,{method:"PATCH",body:JSON.stringify({status:select.value})});notify("Feedback status updated.");}catch(error){notify(error.message);}}));
-  target.querySelectorAll("[data-delete-feedback]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Permanently delete this feedback and its uploaded photos?"))return;try{await api(`admin/feedback/${encodeURIComponent(button.dataset.deleteFeedback)}`,{method:"DELETE"});await refreshFeedback();notify("Feedback deleted.");}catch(error){notify(error.message);}}));
-}
 function renderMedia() {
   return `
-    ${pageHeader("PHOTOGRAPHY & ASSETS","Media library","Upload owner-approved product photos and short videos. Images attached to customer feedback remain private.")}
-    <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. Videos up to 15 MB each. Store only photos you have permission to publish.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
-    <section class="panel"><div class="panel-head"><h2>Uploaded media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No uploaded files yet.</div>'}</div></div></section>`;
+    ${pageHeader("PHOTOGRAPHY & ASSETS","Media library","Upload, organize and safely remove business media. Normal deletion moves a file to Trash; permanent deletion is a separate owner action.")}
+    <section class="panel editor-panel"><h2>Upload images or videos</h2><form id="media-form" class="form-grid"><label class="field span-two"><span>Choose files · up to 8 at a time</span><input type="file" name="files" id="media-files" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,video/mp4,video/webm" multiple required><small class="field-help">Images up to 8 MB each. Videos up to 15 MB each. Store only files the business has permission to use.</small></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Upload to media library</button></div><div class="auth-status span-two" id="media-status"></div></form></section>
+    <section class="panel"><div class="panel-head"><h2>Active media</h2><small id="media-count">${state.media.length} files</small></div><div class="panel-body"><div class="media-grid" id="media-grid">${state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>'}</div></div></section>
+    <section class="panel"><div class="panel-head"><div><h2>Trash</h2><small id="media-trash-count">${state.mediaTrash.length} files</small></div><button class="action-btn danger" id="empty-media-trash" type="button">Empty Trash</button></div><div class="panel-body"><div class="media-grid" id="media-trash-grid">${state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>'}</div></div></section>`;
 }
-function mediaCard(media) {
-  const visual=media.content_type.startsWith("image/")?`<img src="${esc(media.url)}" alt="">`:`<video src="${esc(media.url)}" muted preload="metadata"></video>`;
-  return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB · ${esc(media.content_type)}</small><br><button class="action-btn danger" data-delete-media="${esc(media.id)}">Delete file</button></div></article>`;
+function mediaCard(media,trashed=false) {
+  const previewUrl=trashed?`/api/admin/media/${encodeURIComponent(media.id)}/preview`:media.url;
+  const visual=media.content_type.startsWith("image/")?`<img src="${esc(previewUrl)}" alt="">`:`<video src="${esc(previewUrl)}" muted preload="metadata"></video>`;
+  const action=trashed
+    ?'<button class="action-btn" data-restore-media="'+esc(media.id)+'">Restore</button> <button class="action-btn danger" data-permanent-media="'+esc(media.id)+'">Delete forever</button>'
+    :'<button class="action-btn danger" data-delete-media="'+esc(media.id)+'">Move to Trash</button>';
+  return `<article class="media-card">${visual}<div class="media-card-info"><strong title="${esc(media.file_name)}">${esc(media.file_name)}</strong><small>${(media.size_bytes/1024/1024).toFixed(2)} MB · ${esc(media.content_type)}</small><br>${trashed?'<small>Trashed: '+esc(media.deleted_at||"")+'</small><br>':""}${action}</div></article>`;
 }
 async function refreshMediaGrid() {
-  const result=await api("admin/media");state.media=result.media||[];
-  const grid=$("#media-grid");if(grid){grid.innerHTML=state.media.map(mediaCard).join("")||'<div class="blank-state">No uploaded files yet.</div>';bindMediaDelete();}
+  const [active,trash]=await Promise.all([api("admin/media"),api("admin/media/trash")]);
+  state.media=active.media||[];state.mediaTrash=trash.media||[];
+  const grid=$("#media-grid");if(grid){grid.innerHTML=state.media.map(media=>mediaCard(media)).join("")||'<div class="blank-state">No active media yet.</div>';bindMediaDelete();}
+  const trashGrid=$("#media-trash-grid");if(trashGrid){trashGrid.innerHTML=state.mediaTrash.map(media=>mediaCard(media,true)).join("")||'<div class="blank-state">Trash is empty.</div>';bindMediaTrash();}
   const count=$("#media-count");if(count)count.textContent=`${state.media.length} files`;
+  const trashCount=$("#media-trash-count");if(trashCount)trashCount.textContent=`${state.mediaTrash.length} files`;
 }
 function bindMediaDelete() {
-  root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this file? If it is used by a product, remove that reference first."))return;try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();notify("Media deleted.");}catch(error){notify(error.message);}}));
+  root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Move this file to Trash? It will be hidden from the website. You can restore it later."))return;
+    try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();await refreshMedia();notify("Media moved to Trash.");}
+    catch(error){notify(error.message);}
+  }));
+}
+function bindMediaTrash() {
+  root.querySelectorAll("[data-restore-media]").forEach(button=>button.addEventListener("click",async()=>{
+    try{await api(`admin/media/${encodeURIComponent(button.dataset.restoreMedia)}/restore`,{method:"POST",body:"{}"});await refreshMediaGrid();await refreshMedia();notify("Media restored.");}
+    catch(error){notify(error.message);}
+  }));
+  root.querySelectorAll("[data-permanent-media]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Permanently delete this trashed file from R2? This cannot be undone."))return;
+    try{await api(`admin/media/${encodeURIComponent(button.dataset.permanentMedia)}/permanent`,{method:"DELETE"});await refreshMediaGrid();notify("Media permanently deleted.");}
+    catch(error){notify(error.message);}
+  }));
+  const emptyTrashButton=$("#empty-media-trash");
+  if(emptyTrashButton) emptyTrashButton.onclick=async()=>{
+    if(!state.mediaTrash.length)return;
+    if(!confirm(`Permanently delete all ${state.mediaTrash.length} files in Trash from R2? This cannot be undone.`))return;
+    try{const result=await api("admin/media/trash/empty",{method:"POST",body:"{}"});await refreshMediaGrid();notify(`Permanently deleted ${result.deleted||0} files.`);}
+    catch(error){notify(error.message);}
+  };
 }
 function bindMediaForm() {
   const form=$("#media-form");
-  form.addEventListener("submit",async event=>{event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");button.disabled=true;status.textContent="Uploading…";try{const data=new FormData(form);await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete.",true);await refreshMediaGrid();await refreshMedia();}catch(error){statusMessage(status,error.message);}finally{button.disabled=false;}});
-  bindMediaDelete();
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();const button=$("button[type=submit]",form),status=$("#media-status");
+    button.disabled=true;status.textContent="Uploading…";
+    try{const data=new FormData(form);await api("admin/media",{method:"POST",body:data});form.reset();statusMessage(status,"Upload complete.",true);await refreshMediaGrid();await refreshMedia();}
+    catch(error){statusMessage(status,error.message);}
+    finally{button.disabled=false;}
+  });
 }
 function renderGallery() {
   const mediaOptions = state.media.filter(item => item.visibility === "public").map(item => `<option value="${esc(item.id)}">${esc(item.file_name)} · ${esc(item.content_type)}</option>`).join("");
@@ -528,18 +502,16 @@ async function renderPage() {
   const content=$("#page-content");
   try {
     if(state.page==="dashboard") content.innerHTML=renderDashboard();
-    if(state.page==="bookings") { content.innerHTML=renderBookings()+"<div id=\"booking-editor\"></div>";$("#booking-filter").addEventListener("change",refreshBookings);$("#refresh-bookings").addEventListener("click",refreshBookings);await refreshBookings(); }
-    if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
+        if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await refreshMedia(); await refreshGallery(); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
     if(state.page==="locations") { content.innerHTML=renderLocations();bindLocationForm(); }
-    if(state.page==="feedback") { content.innerHTML=renderFeedback();$("#feedback-filter").addEventListener("change",refreshFeedback);$("#refresh-feedback").addEventListener("click",refreshFeedback);await refreshFeedback(); }
-    if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
+        if(state.page==="media") { content.innerHTML=renderMedia();bindMediaForm();await refreshMediaGrid(); }
     if(state.page==="gold" || state.page==="bills") {
       content.innerHTML=await window.SriHashGoldDesk.render();
       content.classList.toggle("bill-creator-view", state.page==="bills");
       content.classList.toggle("gold-calculator-view", state.page==="gold");
-      window.SriHashGoldDesk.bind();
+      window.SriHashGoldDesk.bind({mode:state.page});
       const form=$("#gold-bill-form");
       const heading=content.querySelector(".page-head");
       if(state.page==="gold") {
@@ -549,11 +521,13 @@ async function renderPage() {
         }
         content.querySelector(".editor-panel .panel-head h2").textContent="Gold calculation inputs";
         if(form) {
-          ["customerName","customerPhone","itemName","huid","itemDescription","purityLabel","rateSourceNote"].forEach(name => {
+          ["customerName","customerPhone","itemName","huid","itemDescription","purityLabel","rateSourceNote","cashPaid","upiPaid","otherPaid","upiReference","paymentNote"].forEach(name => {
             const field=form.elements.namedItem(name);
             if(field?.closest(".field")) field.closest(".field").hidden=true;
           });
           $("#gold-bill-photos")?.closest(".field")?.setAttribute("hidden","");
+          $("#gold-payment-fields")?.setAttribute("hidden","");
+          $("#gold-extra-fields-section")?.setAttribute("hidden","");
           $("#gold-photo-preview")?.setAttribute("hidden","");
           $("#gold-bill-template")?.closest(".field")?.setAttribute("hidden","");
           $(".gold-tax-panel")?.setAttribute("hidden","");
@@ -573,13 +547,19 @@ async function renderPage() {
           heading.querySelector("p").textContent="Enter customer and jewellery details, verify the gold inputs, select a bill layout and preview the branded document before printing or saving it.";
         }
         content.querySelector(".editor-panel .panel-head h2").textContent="Customer, item and gold details";
+        const customerNameField=form?.elements.namedItem("customerName");
+        if(customerNameField) {
+          customerNameField.required=true;
+          customerNameField.placeholder="Enter customer name";
+        }
         content.querySelector(".gold-side")?.remove();
+        $("#gold-save-button").textContent="Create customer bill";
       }
     }
     if(state.page==="settings") { content.innerHTML=renderSettings();bindSettingsForm(); }
     if(state.page==="reviews") { content.innerHTML=renderReviews();await refreshReviews(); }
     if(state.page==="analytics") { content.innerHTML=renderAnalytics();await refreshAnalytics(); }
-    content.querySelectorAll("[data-open-bookings]").forEach(button=>button.addEventListener("click",()=>navigate("bookings")));
+    content.querySelectorAll("[data-open-page]").forEach(button=>button.addEventListener("click",()=>navigate(button.dataset.openPage)));
   } catch(error) {
     content.innerHTML=`<div class="notice warning">${esc(error.message)}</div><button class="secondary-btn" id="retry-page">Try again</button>`;
     $("#retry-page").addEventListener("click",renderPage);

@@ -79,6 +79,25 @@ export function calculateGoldBill(input,profile={}){
   if(!VALID_UNITS.has(tax.unit)||tax.quantity<=0)throw new Error("Enter a valid item quantity and unit.");
   if(gstEnabled)tax=validateTaxDetails(input,profile,taxableValue);
   const grandTotal=roundMoney(taxableValue+tax.gstAmount);
+  const documentKind=clean(input.documentKind||"valuation_estimate",30);
+  if(!["valuation_estimate","customer_bill"].includes(documentKind))throw new Error("Choose a supported document type.");
+  const customerName=clean(tax.customerName,120);
+  if(documentKind==="customer_bill"&&!customerName)throw new Error("Enter the customer name before creating a customer bill.");
+  const cashPaid=amount(input.cashPaid||0,"cash payment",100000000);
+  const upiPaid=amount(input.upiPaid||0,"UPI payment",100000000);
+  const otherPaid=amount(input.otherPaid||0,"other payment",100000000);
+  const totalPaid=roundMoney(cashPaid+upiPaid+otherPaid);
+  if(totalPaid>grandTotal)throw new Error("Total payment received cannot exceed the bill total.");
+  const balanceDue=roundMoney(grandTotal-totalPaid);
+  const paymentStatus=totalPaid<=0?"unpaid":balanceDue<=0?"paid":"partial";
+  const extraInput=Array.isArray(input.extraFields)?input.extraFields:[];
+  if(extraInput.length>12)throw new Error("A bill can contain no more than 12 additional fields.");
+  const extraFields=extraInput.map(field=>({
+    label:clean(field?.label,80),
+    value:clean(field?.value,500)
+  })).filter(field=>field.label);
+  const upiReference=clean(input.upiReference||"",100);
+  const paymentNote=clean(input.paymentNote||"",300);
   const defaultGrades={375:"9K (375)",585:"14K (585)",750:"18K (750)",833:"20K (833)",916:"22K (916)",958:"23K (958)",995:"24KS (995)",999:"24KF (999)"};
   const huid=clean(input.huid,12).toUpperCase();
   if(huid&&!/^[A-Z0-9]{6}$/.test(huid))throw new Error("A HUID entry must be six alphanumeric characters. Only enter it after checking the physical hallmark.");
@@ -88,7 +107,9 @@ export function calculateGoldBill(input,profile={}){
     finenessPpt:purity.fineness,fineGoldContent:roundMoney(netGoldWeight*purity.fineness/1000),
     rateBasis,ratePerGram,purityFactor,baseGoldValue,wastageMode,wastagePercent,wastageWeight,wastageValue,
     makingMethod,makingInput,makingValue,stoneCharges,otherCharges,hallmarkingCharges,discountAmount,
-    taxableValue,gstEnabled,grandTotal,rateUpdatedAt:clean(input.rateUpdatedAt||"",40),
+    taxableValue,gstEnabled,grandTotal,documentKind,
+    cashPaid,upiPaid,otherPaid,totalPaid,balanceDue,paymentStatus,upiReference,paymentNote,extraFields,
+    rateUpdatedAt:clean(input.rateUpdatedAt||"",40),
     rateSourceNote:clean(input.rateSourceNote||"",200),imageMediaId:clean(input.imageMediaId||"",80),notes:clean(input.notes||"",1200)};
 }
 export function financialYearInfo(date=new Date()){

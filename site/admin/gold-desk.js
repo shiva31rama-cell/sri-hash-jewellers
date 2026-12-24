@@ -23,6 +23,10 @@
   function fieldValues(form) {
     const values=Object.fromEntries(new FormData(form).entries());
     values.gstEnabled=Boolean(form.elements.gstEnabled.checked);
+    values.extraFields=[...document.querySelectorAll("#gold-extra-fields [data-extra-field]")].map(row=>({
+      label:row.querySelector("[data-extra-label]")?.value||"",
+      value:row.querySelector("[data-extra-value]")?.value||""
+    })).filter(field=>field.label.trim());
     return values;
   }
   function financialPreview(values) {
@@ -50,7 +54,10 @@
     const gstReady=Boolean(profile.gstRegistered&&/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(profile.gstin||""))&&profile.registeredBusinessName&&profile.registeredAddress&&profile.businessState&&/^[0-9]{2}$/.test(String(profile.businessStateCode||"")));
     const gstEnabled=Boolean(values.gstEnabled&&gstReady);
     const gst= gstEnabled?round(taxable*0.03):0;
-    return {gross,nonGold,net,fineness,rate,factor,base,wastageWeight,wastage,making,stone,other,hallmark,discount,taxable,gst,total:round(taxable+gst),gstEnabled,gstReady,fineGold:round(net*fineness/1000)};
+    const total=round(taxable+gst);
+    const cash=number(values.cashPaid),upi=number(values.upiPaid),otherPaid=number(values.otherPaid);
+    const totalPaid=round(cash+upi+otherPaid);
+    return {gross,nonGold,net,fineness,rate,factor,base,wastageWeight,wastage,making,stone,other,hallmark,discount,taxable,gst,total,totalPaid,balanceDue:round(total-totalPaid),paymentOverTotal:totalPaid>total,gstEnabled,gstReady,fineGold:round(net*fineness/1000)};
   }
   function profiles(c,v) {
     const host=$("#gold-method-profiles");
@@ -93,10 +100,10 @@
       profiles(null,values);return null;
     }
     $("#gold-live-total").textContent=rupees(calc.total);
-    const rows=[["Net gold weight",calc.net.toFixed(3)+" g"],["Fineness",Math.round(calc.fineness)+" / 1000"],["Fine-gold content",calc.fineGold.toFixed(3)+" g"],["Gold value",rupees(calc.base)],["Wastage",rupees(calc.wastage)],["Making",rupees(calc.making)],["Stones + extras + hallmark",rupees(calc.stone+calc.other+calc.hallmark)],["Discount","− "+rupees(calc.discount)],["GST",rupees(calc.gst)]];
+    const rows=[["Net gold weight",calc.net.toFixed(3)+" g"],["Fineness",Math.round(calc.fineness)+" / 1000"],["Fine-gold content",calc.fineGold.toFixed(3)+" g"],["Gold value",rupees(calc.base)],["Wastage",rupees(calc.wastage)],["Making",rupees(calc.making)],["Stones + extras + hallmark",rupees(calc.stone+calc.other+calc.hallmark)],["Discount","− "+rupees(calc.discount)],["GST",rupees(calc.gst)],["Paid",rupees(calc.totalPaid)],["Balance due",rupees(calc.balanceDue)]];
     $("#gold-live-lines").innerHTML=rows.map(row=>'<div><span>'+esc(row[0])+'</span><b>'+esc(row[1])+'</b></div>').join("");
-    $("#gold-live-note").textContent=(values.rateBasis==="24k999"?"Purity-adjusted against a 24K / 999 rate. ":"Rate assumed to match the chosen purity. ")+(calc.gstEnabled?"GST included.":"No GST has been added.");
-    $("#gold-save-button").textContent=calc.gstEnabled?"Save GST invoice":"Save non-tax estimate";
+    $("#gold-live-note").textContent=(values.rateBasis==="24k999"?"Purity-adjusted against a 24K / 999 rate. ":"Rate assumed to match the chosen purity. ")+(calc.gstEnabled?"GST included.":"No GST has been added.")+(calc.paymentOverTotal?" Payment received cannot exceed the bill total.":"");
+    $("#gold-save-button").textContent=calc.gstEnabled?"Create GST customer invoice":"Create customer bill";
     profiles(calc,values);
     return calc;
   }
@@ -107,7 +114,7 @@
       return '<div class="page-head"><div><div class="eyebrow">PRIVATE VALUATION WORKSPACE</div><h1>Gold desk</h1><p>Calculate gold value, compare pricing approaches and save owner-only estimates or future tax invoices.</p></div></div>'+
       '<div class="notice warning">This calculator does not test purity or certify hallmarking. Non-tax estimates are not GST invoices or assay reports. Current unregistered business profile means GST invoice creation remains locked.</div>'+
       '<div class="gold-desk-grid"><section class="panel editor-panel"><div class="panel-head"><div><h2>Create a gold estimate</h2><small>Server recalculates every saved bill</small></div><span class="pill">PRIVATE</span></div>'+
-      '<form id="gold-bill-form" class="form-grid">'+
+      '<form id="gold-bill-form" class="form-grid"><input type="hidden" name="documentKind" value="customer_bill">'+
       '<label class="field"><span>Customer name</span><input name="customerName" maxlength="120" placeholder="Optional for quick estimates"></label>'+
       '<label class="field"><span>Customer phone</span><input name="customerPhone" maxlength="20" placeholder="Optional"></label>'+
       '<label class="field"><span>Jewellery item</span><input name="itemName" maxlength="160" value="Gold jewellery" required></label>'+
@@ -134,6 +141,13 @@
       '<label class="field"><span>Item photos · up to 6</span><input id="gold-bill-photos" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple capture="environment"><small class="field-help">Take a photo or choose up to six images for this bill. Each photo max 8 MB. Secure storage must be connected before uploads can be saved.</small></label>'+
       '<div id="gold-photo-preview" class="gold-photo-preview span-two" aria-live="polite"></div>'+
       '<label class="field span-two"><span>Private owner note</span><textarea name="notes" maxlength="1200" rows="2"></textarea></label>'+
+      '<section class="panel editor-panel span-two" id="gold-payment-fields"><div class="panel-head"><h2>Payment received</h2><small>Record money received manually; this does not collect online payments.</small></div><div class="form-grid">'+
+      '<label class="field"><span>Cash received · ₹</span><input name="cashPaid" type="number" min="0" step="0.01" value="0"></label>'+
+      '<label class="field"><span>UPI received · ₹</span><input name="upiPaid" type="number" min="0" step="0.01" value="0"></label>'+
+      '<label class="field"><span>Other payment · ₹</span><input name="otherPaid" type="number" min="0" step="0.01" value="0"></label>'+
+      '<label class="field"><span>UPI transaction reference</span><input name="upiReference" maxlength="100" placeholder="Optional UPI reference"></label>'+
+      '<label class="field span-two"><span>Payment note</span><input name="paymentNote" maxlength="300" placeholder="Optional payment details"></label></div></section>'+
+      '<section class="panel editor-panel span-two" id="gold-extra-fields-section"><div class="panel-head"><h2>Additional bill fields</h2><button class="secondary-btn" id="gold-add-extra-field" type="button">Add field +</button></div><div class="panel-body"><div id="gold-extra-fields" class="form-grid"></div><small class="field-help">Add owner-defined details such as exchange weight, order reference, delivery commitment or other agreed notes. These are printed on the bill.</small></div></section>'+
       '<div class="gold-tax-panel span-two"><label class="checkline"><input type="checkbox" name="gstEnabled" id="gold-gst-enabled"> Create GST tax invoice (registered businesses only)</label>'+
       '<div id="gold-tax-fields" hidden class="form-grid">'+
       '<label class="field"><span>Recipient GSTIN · if registered</span><input name="customerGstin" maxlength="15"></label>'+
@@ -157,8 +171,8 @@
     const host=$("#gold-bill-history");if(!host)return;
     try {
       const result=await api("admin/gold-bills");bills=result.bills||[];
-      host.innerHTML=bills.length?'<div class="table-wrap"><table><thead><tr><th>Bill number</th><th>Customer / item</th><th>Net weight</th><th>Purity</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>'+
-        bills.map(b=>'<tr><td><strong>'+esc(b.bill_number)+'</strong><div class="table-sub">'+dateText(b.created_at)+'</div></td><td>'+esc(b.customer_name||"Walk-in customer")+'<div class="table-sub">'+esc(b.item_name)+'</div></td><td>'+Number(b.net_gold_weight).toFixed(3)+' g</td><td>'+esc(b.purity_label)+'</td><td><strong>'+rupees(b.grand_total)+'</strong></td><td><span class="pill">'+esc(b.status)+'</span><div class="table-sub">'+esc(b.bill_type.replace("_"," "))+'</div></td><td><button class="action-btn" data-gold-view="'+esc(b.id)+'">View / Print</button> '+(b.status==="issued"?'<button class="action-btn danger" data-gold-void="'+esc(b.id)+'">Void</button>':"")+'</td></tr>').join("")+
+      host.innerHTML=bills.length?'<div class="table-wrap"><table><thead><tr><th>Bill number</th><th>Document</th><th>Customer / item</th><th>Net weight</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr></thead><tbody>'+
+        bills.map(b=>'<tr><td><strong>'+esc(b.bill_number)+'</strong><div class="table-sub">'+dateText(b.created_at)+'</div></td><td>'+esc((b.document_kind||"valuation_estimate").replace("_"," "))+'</td><td>'+esc(b.customer_name||"Walk-in customer")+'<div class="table-sub">'+esc(b.item_name)+'</div></td><td>'+Number(b.net_gold_weight).toFixed(3)+' g</td><td><strong>'+rupees(b.grand_total)+'</strong></td><td>'+rupees(b.total_paid||0)+'</td><td>'+rupees(Math.max(0,Number(b.grand_total)-Number(b.total_paid||0)))+'</td><td><span class="pill">'+esc(b.status)+'</span><div class="table-sub">'+esc(b.bill_type.replace("_"," "))+'</div></td><td><button class="action-btn" data-gold-view="'+esc(b.id)+'">View / Print</button> '+(b.status==="issued"?'<button class="action-btn danger" data-gold-void="'+esc(b.id)+'">Void</button>':"")+'</td></tr>').join("")+
         '</tbody></table></div>':'<div class="blank-state">No bills have been saved yet.</div>';
       host.querySelectorAll("[data-gold-view]").forEach(button=>button.addEventListener("click",()=>viewBill(button.dataset.goldView)));
       host.querySelectorAll("[data-gold-void]").forEach(button=>button.addEventListener("click",()=>voidBill(button.dataset.goldVoid)));
@@ -169,7 +183,9 @@
     const form=event.currentTarget,button=$("#gold-save-button"),status=$("#gold-save-status");
     const calc=preview();
     if(!calc){status.textContent="Correct the weight, purity and rate before saving.";return;}
+    if(calc.paymentOverTotal){status.textContent="Payment received cannot exceed the bill total.";return;}
     const values=fieldValues(form);
+    values.documentKind="customer_bill";
     button.disabled=true;status.textContent="Saving bill snapshot…";
     try {
       const photos=[...($("#gold-bill-photos")?.files||[])];
@@ -182,7 +198,7 @@
       }
       const result=await api("admin/gold-bills",{method:"POST",body:JSON.stringify(values)});
       status.textContent="Saved "+result.bill.billNumber+".";
-      notify("Gold bill saved privately.");
+      notify("Customer bill saved privately.");
       await loadBills();renderBill(result.bill);
     } catch(error){status.textContent=error.message;notify(error.message);}
     finally{button.disabled=false;setTaxState();}
@@ -240,20 +256,36 @@
     image.src=svgUrl;
     notify("Preparing the bill image…");
   }
+  async function recordPayment(event) {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=Object.fromEntries(new FormData(form).entries());
+    try {
+      await api("admin/gold-bills/"+encodeURIComponent(form.dataset.billId)+"/payments",{method:"POST",body:JSON.stringify(values)});
+      notify("Payment entry saved.");
+      await viewBill(form.dataset.billId);
+      await loadBills();
+    } catch(error){notify(error.message);}
+  }
   function renderBill(b) {
     const host=$("#gold-bill-preview"),row=(label,value)=>'<div class="invoice-row"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
     const tax=b.gstEnabled?(b.gstMode==="inter"?row("IGST · 3%",rupees(b.gstIgst)):row("CGST · 1.5%",rupees(b.gstCgst))+row("SGST · 1.5%",rupees(b.gstSgst))):"";
     host.hidden=false;
     host.innerHTML='<div class="invoice-toolbar"><strong>'+esc(b.billNumber)+'</strong><div><button class="secondary-btn" id="gold-close">Close</button> <button class="secondary-btn" id="gold-image">Save image</button> <button class="primary-btn" id="gold-print">Print / Save PDF</button></div></div>'+
-      '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'"><header class="invoice-heading"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessEmail?'<p>'+esc(b.businessEmail)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
+      (b.documentKind==="customer_bill"&&b.status==="issued"&&Number(b.balanceDue)>0?'<form id="gold-record-payment" class="panel form-grid" data-bill-id="'+esc(b.id)+'"><strong class="span-two">Record another payment · Outstanding '+rupees(b.balanceDue)+'</strong><label class="field"><span>Method</span><select name="method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Amount · ₹</span><input name="amount" type="number" min="0.01" max="'+Number(b.balanceDue)+'" step="0.01" required></label><label class="field"><span>Reference</span><input name="reference" maxlength="100"></label><label class="field"><span>Note</span><input name="note" maxlength="300"></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save payment</button></div></form>':'')+
+      '<article class="invoice-paper template-'+esc(b.templateId||"classic")+'" data-template="'+esc(b.templateId||"classic")+'"><header class="invoice-heading"><div><p class="eyebrow">SRI HASH JEWELLERS</p><h2>'+esc(b.businessName||"SRI HASH Jewellers")+'</h2><p>'+esc(b.businessAddress||"Address not configured")+'</p>'+(b.businessPhone?'<p>'+esc(b.businessPhone)+'</p>':"")+(b.businessEmail?'<p>'+esc(b.businessEmail)+'</p>':"")+(b.businessGSTIN?'<p>GSTIN: '+esc(b.businessGSTIN)+'</p>':"")+(b.businessState?'<p>Registered state: '+esc(b.businessState)+(b.businessStateCode?' · code '+esc(b.businessStateCode):"")+'</p>':"")+'</div><div><strong>'+esc(b.billType==="tax_invoice"?"TAX INVOICE":b.documentKind==="customer_bill"?"CUSTOMER BILL":"GOLD VALUATION ESTIMATE")+'</strong><p>'+esc(b.billNumber)+'</p><small>'+dateText(b.createdAt)+'</small><span class="pill">'+esc(b.status)+'</span></div></header>'+
       ((b.imageUrls&&b.imageUrls.length)?'<div class="invoice-photo-grid">'+b.imageUrls.slice(0,6).map((url,index)=>'<figure><img src="'+esc(url)+'" alt="Jewellery item view '+(index+1)+'"><figcaption>View '+(index+1)+'</figcaption></figure>').join("")+'</div>':(b.imageUrl?'<img class="invoice-photo" src="'+esc(b.imageUrl)+'" alt="Jewellery item">':""))+
       '<div class="invoice-two-col"><div><small>CUSTOMER</small><strong>'+esc(b.customerName||"Walk-in customer")+'</strong><span>'+esc(b.customerPhone||"")+'</span><span>'+esc(b.customerAddress||"")+'</span>'+(b.customerGstin?'<span>GSTIN: '+esc(b.customerGstin)+'</span>':"")+(b.deliveryAddress?'<span>Delivery: '+esc(b.deliveryAddress)+'</span>':"")+'</div><div><small>ITEM DETAILS</small><strong>'+esc(b.itemName)+'</strong><span>'+esc(b.itemDescription||"")+'</span>'+(b.hsnCode?'<span>HSN: '+esc(b.hsnCode)+'</span>':"")+'<span>Quantity: '+esc(String(b.quantity||1))+' '+esc(b.unit||"PCS")+'</span></div></div>'+
       '<div class="invoice-section-title">WEIGHT & PURITY</div>'+row("Gross weight",Number(b.grossWeight).toFixed(3)+" g")+row("Non-gold weight",Number(b.nonGoldWeight).toFixed(3)+" g")+row("Net gold weight",Number(b.netGoldWeight).toFixed(3)+" g")+row("Purity / fineness",b.purityLabel+" · "+Number(b.finenessPpt)+" ppt")+row("Fine-gold content",Number(b.fineGoldContent).toFixed(3)+" g")+row("Rate basis",b.rateBasis==="24k999"?"24K / 999 reference":"Selected-purity rate")+row("Rate per gram",rupees(b.ratePerGram))+
       '<div class="invoice-section-title">PRICE BREAKDOWN</div>'+row("Base gold value",rupees(b.baseGoldValue))+row("Wastage",rupees(b.wastageValue))+row("Making",rupees(b.makingValue))+row("Stone charges",rupees(b.stoneCharges))+row("Other charges",rupees(b.otherCharges))+row("Hallmarking",rupees(b.hallmarkingCharges))+row("Discount","− "+rupees(b.discountAmount))+row("Taxable value",rupees(b.taxableValue))+tax+(b.gstEnabled?row("Place of supply",b.placeOfSupply+" · "+b.placeOfSupplyCode)+row("Reverse charge applicable",b.reverseCharge?"Yes":"No"):"")+
-      '<div class="invoice-total"><span>'+esc(b.gstEnabled?"INVOICE TOTAL":"ESTIMATED TOTAL")+'</span><b>'+rupees(b.grandTotal)+'</b></div>'+(b.huid?row("Owner-entered HUID",b.huid):"")+
+      '<div class="invoice-total"><span>'+esc(b.gstEnabled?"INVOICE TOTAL":b.documentKind==="customer_bill"?"CUSTOMER BILL TOTAL":"VALUATION ESTIMATE")+'</span><b>'+rupees(b.grandTotal)+'</b></div>'+
+      '<div class="invoice-section-title">PAYMENT SUMMARY</div>'+row("Cash received",rupees(b.cashPaid||0))+row("UPI received",rupees(b.upiPaid||0))+row("Other payment",rupees(b.otherPaid||0))+row("Total paid",rupees(b.totalPaid||0))+row("Balance due",rupees(b.balanceDue??b.grandTotal))+row("Payment status",b.paymentStatus||"unpaid")+(b.upiReference?row("UPI reference",b.upiReference):"")+
+      ((b.payments&&b.payments.length)?'<div class="invoice-section-title">PAYMENT ENTRIES</div>'+b.payments.map(payment=>row(String(payment.method||"other").replace(/_/g," ").toUpperCase()+" · "+dateText(payment.received_at),rupees(payment.amount)+(payment.reference?" · Ref: "+payment.reference:"")+(payment.note?" · "+payment.note:""))).join(""):"")+
+      ((b.extraFields&&b.extraFields.length)?'<div class="invoice-section-title">ADDITIONAL DETAILS</div>'+b.extraFields.map(field=>row(field.label,field.value)).join(""):"")+(b.huid?row("Owner-entered HUID",b.huid):"")+
       '<p class="invoice-disclaimer">'+esc(b.disclaimer)+'</p>'+(b.rateSourceNote?'<p class="invoice-disclaimer">Rate source: '+esc(b.rateSourceNote)+'</p>':"")+(b.notes?'<p class="invoice-disclaimer">Owner note: '+esc(b.notes)+'</p>':"")+
       '<div class="invoice-signature"><span>Authorised signatory</span><div></div></div><footer>SRI HASH Jewellers · Generated in owner portal</footer></article>';
     $("#gold-close").addEventListener("click",()=>{host.hidden=true;});
+    $("#gold-record-payment")?.addEventListener("submit",recordPayment);
     $("#gold-image").addEventListener("click",exportBillImage);
     $("#gold-print").addEventListener("click",()=>{document.body.classList.add("printing-gold");window.print();setTimeout(()=>document.body.classList.remove("printing-gold"),1000);});
     host.scrollIntoView({behavior:"smooth",block:"start"});
@@ -273,10 +305,37 @@
       const anchor=document.createElement("a");anchor.href=url;anchor.download="sri-hash-gold-bills.csv";anchor.click();URL.revokeObjectURL(url);
     }).catch(error=>notify(error.message));
   }
-  function bind() {
+  function addExtraField(label="",value="") {
+    const host=$("#gold-extra-fields");
+    if(!host)return;
+    if(host.querySelectorAll("[data-extra-field]").length>=12){notify("A bill can contain no more than 12 additional fields.");return;}
+    const row=document.createElement("div");
+    row.className="form-grid span-two";
+    row.dataset.extraField="true";
+    row.innerHTML='<label class="field"><span>Field label</span><input data-extra-label maxlength="80" value="'+esc(label)+'" placeholder="e.g. Exchange weight"></label><label class="field"><span>Field value</span><input data-extra-value maxlength="500" value="'+esc(value)+'" placeholder="Enter value"></label><div class="form-actions span-two"><button class="action-btn danger" type="button" data-remove-extra-field>Remove field</button></div>';
+    host.appendChild(row);
+  }
+  async function recordPayment(event) {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=Object.fromEntries(new FormData(form).entries());
+    try {
+      await api("admin/gold-bills/"+encodeURIComponent(form.dataset.billId)+"/payments",{method:"POST",body:JSON.stringify(values)});
+      notify("Payment entry saved.");
+      await viewBill(form.dataset.billId);
+      await loadBills();
+    } catch(error){notify(error.message);}
+  }
+  function bind(options={}) {
     const form=$("#gold-bill-form");
+    const billMode=options.mode==="bills";
     form.addEventListener("input",preview);form.addEventListener("change",preview);
-    $("#gold-bill-photos")?.addEventListener("change",event=>{
+    $("#gold-add-extra-field")?.addEventListener("click",()=>addExtraField());
+    $("#gold-extra-fields")?.addEventListener("click",event=>{
+      const button=event.target.closest("[data-remove-extra-field]");
+      if(button){button.closest("[data-extra-field]")?.remove();preview();}
+    });
+    if(billMode) $("#gold-bill-photos")?.addEventListener("change",event=>{
       const files=[...event.target.files].slice(0,6),host=$("#gold-photo-preview");
       if(event.target.files.length>6){notify("Select no more than six photos.");event.target.value="";host.innerHTML="";return;}
       host.innerHTML=files.map(file=>'<div class="gold-photo-thumb"><img src="'+URL.createObjectURL(file)+'" alt="'+esc(file.name)+'"><span>'+esc(file.name)+'</span></div>').join("");
@@ -288,10 +347,15 @@
       preview();
     });
     $("#gold-reset").addEventListener("click",()=>setTimeout(()=>{setTaxState();preview();},0));
-    form.addEventListener("submit",saveBill);
-    $("#gold-refresh").addEventListener("click",loadBills);$("#gold-export").addEventListener("click",exportBills);
-    $("#gold-settings-link").addEventListener("click",()=>document.querySelector('[data-page="settings"]')?.click());
-    setTaxState();preview();loadBills();
+    if(billMode) {
+      form.addEventListener("submit",saveBill);
+      $("#gold-refresh")?.addEventListener("click",loadBills);
+      $("#gold-export")?.addEventListener("click",exportBills);
+      $("#gold-settings-link")?.addEventListener("click",()=>document.querySelector('[data-page="settings"]')?.click());
+      setTaxState();
+      loadBills();
+    }
+    preview();
   }
   window.SriHashGoldDesk={render,bind};
 })();

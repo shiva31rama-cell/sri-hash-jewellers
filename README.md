@@ -1,130 +1,188 @@
 # SRI HASH Jewellers
 
-A customer-facing jewellery website and private owner workspace for SRI HASH Jewellers, Bhimavaram. The application uses Cloudflare Workers, Workers Static Assets and Cloudflare D1. The existing file-based API handlers in `functions/` are compiled into a Worker bundle by Wrangler during local development and deployment; the customer frontend itself has no framework build step.
+A customer-facing jewellery showcase and private owner-management and billing workspace for SRI HASH Jewellers, Bhimavaram, Andhra Pradesh.
 
-**The working branch is `main`.** Project reviews, implementation and documentation are committed directly to `main`; do not create additional development branches for this work.
+**Current product model:** the public website is read-only. Customers browse owner-published information and designs, then contact the business through owner-managed WhatsApp, Instagram and YouTube links. All catalogue, media, business-profile, gold-calculation and billing changes are performed by authenticated owners under `/admin/`.
 
-## Customer website
+The application uses Cloudflare Workers, Workers Static Assets, D1 and R2. The existing file-based handler source in `functions/` is compiled by Wrangler into the Worker entry point.
 
-- Responsive storefront with a feature-based, same-tab navigation flow: Home, Designs, Gold value, Services, Booking, Brand promotion, Feedback and Visit.
-- Feature links open a dedicated view in the same application instead of scrolling through one long page. The URL hash records the active view, supports browser Back/Forward and can be used to open a view directly.
-- Brand promotion landing page with approved feature entry points; it does not invent discounts, stock claims or time-limited offers.
-- Responsive mobile quick navigation, saved-design shortlist, category filters and design search.
-- Progressive disclosure for long reference information and optional enquiry fields.
-- Business profile, services, service-area information and public gallery.
-- Gold-value estimator and educational purity information. A published rate is an owner-entered reference value, not a live market feed.
-- Appointment requests with a unique reference and a pending status until the owner confirms them.
-- Private website feedback form, direct contact options and optional first-party analytics enabled only after visitor consent.
-- Customer browsing and enquiries are guest-accessible; a customer sign-in system is not implemented.
+**Working branch: `main`.** Project changes are committed directly to `main`; do not create development branches for this project.
 
-Catalogue records are reference designs. They are not evidence of live stock, current price, weight, purity, hallmark status or availability. Use owner-approved descriptions and photographs before representing the catalogue as current inventory.
+## Customer website — public and read-only
+
+The public storefront is served from `site/`. It presents:
+
+- Business introduction, owner-managed business profile and published contact information.
+- Published jewellery reference designs, categories, search and device-local saved favourites.
+- Published gallery photographs and business services/locations.
+- Owner-managed WhatsApp contact, Instagram profile and YouTube channel links.
+- Publicly visible business/purity information and approved brand content.
+
+Customers cannot submit appointment, booking or website-feedback forms. The corresponding POST API endpoints return HTTP 410 and do not create new records. Historical appointment and feedback tables are retained in D1 for safe schema/data continuity; they are not part of the current customer workflow or admin navigation.
+
+There is no public gold calculator. Gold valuation and bill creation are private owner tools.
+
+Catalogue records are reference designs, not verified live stock. They do not imply current availability, price, weight, purity, hallmark status or a confirmed order. Product enquiry links prepare a WhatsApp message when the owner has configured a valid WhatsApp number.
 
 ## Private owner workspace
 
-Open `/admin/`. The authenticated owner workspace has hash-based page navigation and browser Back/Forward support. Main sections include Overview, Appointments, Catalogue, Gallery, Services, Locations, Feedback, Google reviews, Media library, Reports and Business profile.
+Open `/admin/`. The application requires an active administrator session for every `/api/admin/*` route. Main owner modules:
 
-The Gold Desk is separated into two focused routes:
+- **Overview:** published catalogue and gallery counts, saved-bill counts and opt-in website activity.
+- **Catalogue:** create, edit, publish, hide and delete jewellery reference designs.
+- **Gallery:** select approved public media and manage customer-visible gallery entries.
+- **Services and locations:** owner-managed business information displayed on the public storefront.
+- **Media library:** upload, list and preview active images/videos; move unused files to Trash; restore files; permanently delete or empty Trash.
+- **Business profile:** manage name, description, address, hours, phone, WhatsApp, Instagram, YouTube, social/review links, gold reference settings and private registration details.
+- **Google reviews:** admin-side review integration surface; live import requires owner-authorized Google OAuth configuration.
+- **Reports:** opt-in first-party activity summaries.
+- **Gold calculator:** estimate-only workspace. It does not save a bill, collect customer details or record payments.
+- **Bill creation:** create a customer bill/estimate using entered customer and item data, photos, manual payment records and owner-defined additional fields. It supports ten existing bill layouts, a saved history, print/Save PDF and PNG/SVG image export.
 
-- **Gold calculator** — admin-only calculation workspace for weight, non-gold deductions, purity, rate basis, wastage and making-charge comparisons. It is not a customer quotation or purity certificate.
-- **Bill creation** — customer and item details, weight/purity/rate inputs, live calculation, up to six image selections, saved estimate/invoice history, ten branded bill layouts, Print / Save PDF and Save image (PNG when the browser can rasterise the preview, otherwise SVG).
+## Gold calculator and customer bill are different workflows
 
-Photo selection and camera capture controls are present, but image files cannot be persisted or delivered until Cloudflare R2 is configured and the `MEDIA` binding is tested. A saved bill without uploaded media remains supported. The tax-invoice option remains restricted by the existing verified GST profile checks.
+### Gold calculator
 
-All `/api/admin/*` routes require a valid owner session. Customer browsing remains guest-accessible and does not grant owner privileges.
+Use this to estimate a jewellery item's metal value and compare charge methods. It does not generate a bill or claim to test physical purity.
 
-## Architecture and current provider state
+The calculation engine uses these explicit inputs:
 
-| Component | Role | State in this implementation |
-|---|---|---|
-| Cloudflare Workers | Runs the API Worker and serves the website | Worker deployment configuration included |
-| Workers Static Assets | Serves `site/` and routes `/api` requests through the Worker first | Configured |
-| Existing Functions source | File-based API handlers in `functions/`, compiled into `dist/worker/index.js` | Wrangler build command configured |
-| Cloudflare D1 | Business records, bookings, feedback metadata, analytics and bills | `DB` binding configured in Wrangler; verify target before deployment |
-| Cloudflare R2 | Public media and private attachments | **Not connected in this phase** |
-| Firebase Authentication | Future optional customer Google sign-in | **Not integrated yet** |
-| Firebase Storage | Not part of the chosen current storage design | Do not enable as a substitute without reviewing Blaze billing and access rules |
+1. Gross weight and non-gold deductions.
+2. Net gold weight = gross weight minus non-gold weight.
+3. Purity as Touch (%), fineness (parts per thousand) or supported karat grade.
+4. Rate basis: a 24K/999 reference rate (purity-adjusted once) or a rate already matching the selected purity.
+5. Wastage: none, weight-based percentage or value-based percentage.
+6. Making: per net gram, percentage of metal plus wastage, or fixed amount.
+7. Stone, other and hallmarking charges.
+8. Discount and, only when valid owner registration and required tax data are present, the configured GST calculation.
 
-The owner login is separate from the planned customer identity provider. When Firebase Authentication is added, Pages Functions must verify Firebase ID tokens server-side. A customer identity must never be treated as an owner role.
+The backend recalculates the submitted values. The browser preview is for owner convenience; the server result is authoritative. A calculator result is not a purity test, assay report, hallmark certificate, guaranteed resale price or tax opinion.
 
-The API detects when the R2 `MEDIA` binding is absent. Upload and file-retrieval operations return a clear `MEDIA_NOT_CONFIGURED` response. Other D1-backed flows can run without media storage. This change does not create a bucket, alter Firebase settings, upgrade a billing plan or deploy the application.
+### Customer bill creation
 
-## Cloudflare configuration
+A customer bill is a persistent business record, not merely a calculation. It captures:
 
-Wrangler config points `main` to `./dist/worker/index.js`, generated from `functions/` by `npx wrangler pages functions build --outdir=./dist/worker`. The `[build]` command runs as part of `wrangler dev` and `wrangler deploy`. Workers Static Assets serves `site/`; `assets.run_worker_first` sends `/api` and `/api/*` requests through the compiled API router. `site/.assetsignore` excludes the Pages-only `_routes.json` file from public assets. D1 remains bound as `DB` to the existing database ID. The R2 binding is intentionally omitted until the requested Trash/Restore behavior is implemented and verified.
+- Customer name and contact information.
+- Item name, description, quantity/unit and entered weight/purity/rate details.
+- Up to six private item photographs when R2 is configured.
+- The selected standard bill layout.
+- The complete price breakdown and an immutable calculation/business snapshot.
+- Manual payments received through cash, UPI or other methods, UPI reference and notes.
+- Outstanding balance/payment status.
+- Up to twelve additional owner-defined label/value fields per bill (for example, exchange weight, order reference or delivery note).
 
-Before running migrations or deploying, compare the D1 ID in `wrangler.toml` with the intended database in the Cloudflare dashboard. Do not reset or recreate the existing production database.
+The bill total and payment ledger are separate. Initial amounts and later payment entries are stored in `gold_bill_payments`; an additional payment cannot exceed the remaining balance. Recording a cash/UPI payment is a manual accounting entry only—this website does not initiate or collect payments.
 
-### Required Worker secrets
+A non-tax customer bill is distinguished from a GST tax-invoice state. Tax invoice use remains locked behind configured registration details and required recipient/HSN/place-of-supply data. A qualified tax adviser must verify the applicable tax treatment before real tax invoices are issued.
 
-Set these in the `sri-hash-jewellers` Worker under **Settings → Variables and Secrets**, in the production environment:
+## Architecture
 
-- `SESSION_SECRET`: long random secret used to sign owner sessions.
-- `ADMIN_SETUP_TOKEN`: one-time token for creating the first owner account.
-- `LOGIN_RATE_SALT`: optional independent salt for hashing source IPs in rate-limit records.
-- Google Business Profile OAuth secrets are optional and required only for the review-import feature.
+```text
+Customer browser
+  |
+  +-- GET public pages and published content
+  |      |
+  |      +-- Workers Static Assets: site/
+  |      +-- Worker API: /api/public/*
+  |      +-- WhatsApp / Instagram / YouTube (external links)
+  |
+Owner browser (/admin/)
+  |
+  +-- Signed HttpOnly owner session
+  +-- Worker API: /api/admin/*
+         |
+         +-- D1 (DB): profile, catalogue, services, locations,
+         |            analytics, media metadata, bill snapshots,
+         |            bill images and payment ledger
+         |
+         +-- R2 (MEDIA): public media and private bill attachments
+```
 
-Never commit or paste secret values into public source files. After first-owner setup, remove the setup token from the production environment.
+### Current Worker build configuration
 
-## Local development
+`wrangler.toml` points Wrangler to:
 
-Use a current Node.js LTS release.
+- Worker entry point: `./dist/worker/index.js`.
+- Build command: `npx wrangler pages functions build --outdir=./dist/worker`, which compiles the existing `functions/` handler tree.
+- Static assets: `./site`.
+- API worker-first paths: `/api` and `/api/*`.
+- D1 binding: `DB`.
+- R2 binding: `MEDIA`, bucket `srihashpictures`.
 
-1. Copy `.dev.vars.example` to `.dev.vars` and fill it with local-only values.
-2. Confirm that the D1 binding points to the intended local/remote database.
-3. Check migration status before applying anything:
+The Pages-only `site/_routes.json` is excluded from the static asset output using `site/.assetsignore`. The app is deployed as a Cloudflare Worker using the Workers Builds command `npx wrangler deploy`, not as a Pages project.
+
+The R2 binding is now declared in Wrangler. A successful local/CI test does not prove that the production Worker has the binding, or that production R2 objects/permissions are configured. Verify the deployed Worker settings and health endpoint after deployment.
+
+## Database migrations
+
+Migration files are additive and ordered:
+
+- `0001_initial.sql` — original admin, profile, catalogue, service, location, booking/feedback history, analytics, media and Google-review tables.
+- `0002_gallery.sql` — gallery records.
+- `0003_public_rate_limits.sql` — public submission rate limiting retained for older endpoints/history.
+- `0004_gold_billing.sql` — bill sequence and bill records.
+- `0005_gold_bill_media.sql` — multiple bill-photo relations.
+- `0006_media_trash.sql` — soft-delete timestamp and Trash index for media.
+- `0007_gold_bill_document_kind.sql` — separates valuation estimates from customer bills.
+- `0008_gold_bill_payments.sql` — normalized cash/UPI/other payment ledger.
+
+The three latest migrations are additive; they do not recreate the existing database. Before production use, check migration status and apply only the unapplied migrations to the intended D1 database. Never reset or recreate the existing production D1 database.
+
+## Security and configuration
+
+Owner authentication uses a signed HMAC session in an HttpOnly, Secure, SameSite=Strict cookie, validates the active admin record on authenticated requests, and hashes passwords using PBKDF2-HMAC-SHA-256. These controls still require security testing in the actual deployed environment.
+
+Set secrets in the Cloudflare Worker under **Settings → Variables and Secrets**:
+
+- `SESSION_SECRET` — required for signing owner sessions.
+- `ADMIN_SETUP_TOKEN` — one-time first-owner setup token; remove it after setup.
+- `LOGIN_RATE_SALT` — optional independent rate-limit hashing salt.
+- Google OAuth secrets — only if the owner configures the Google Business Profile review import.
+
+Never commit real secrets or paste their values into chat or source code.
+
+Public product/gallery media is intended for owner-approved public assets. Private bill photos require an authenticated owner session. Media deletion normally moves an unreferenced asset to Trash; Restore checks that its R2 object still exists. Delete Forever/Empty Trash permanently deletes the R2 object and metadata. Copies already downloaded or cached by others cannot be recalled.
+
+## Local development and testing
+
+Use Node.js 22 or a current supported Node.js release.
+
+1. Create local-only variables by copying `.dev.vars.example` to `.dev.vars`.
+2. Apply migrations to the isolated local D1 database:
    ```bash
-   npx wrangler d1 migrations list sri-hash-jewellers
-   npx wrangler d1 migrations apply sri-hash-jewellers --local
+   npx wrangler d1 migrations apply sri-hash-jewellers --local --config wrangler.toml
    ```
-4. Start the Worker locally:
+3. Start the Worker locally:
    ```bash
    npx wrangler dev --local
    ```
+4. Run validation:
+   ```bash
+   node --test scripts/gold-calculation.test.mjs
+   node --experimental-default-type=module --test scripts/api-routes.test.mjs
+   node scripts/responsive-smoke.mjs
+   ```
+5. The Worker + local D1 browser integration workflow is defined in `.github/workflows/pages-d1-integration.yml`.
 
-The Wrangler `[build]` command compiles the existing `functions/` handlers before local dev and deployment. The Workers Builds deploy command can therefore remain `npx wrangler deploy`; no separate dashboard build command is required for this repository configuration. Production deployment still requires the D1 binding and Worker secrets to be verified in the Cloudflare account.
+GitHub Actions validation tests JavaScript syntax, gold calculations, API behavior and SQL migrations in an isolated SQLite database. Responsive browser tests cover seven viewport widths. The Worker integration test runs local Wrangler, isolated D1 and Playwright flows; it does not touch production D1 or prove production deployment.
 
-## Database and testing
+Production still requires:
+- Apply migrations 0006–0008 to the intended D1 database.
+- Confirm Worker D1 and R2 bindings.
+- Set production secrets securely.
+- Complete owner setup.
+- Test public pages, social links, admin login, R2 upload/trash/restore, bill photo access, payment ledger and actual print output on the deployed Worker.
 
-SQL migrations are in `migrations/`. They create the profile, reference catalogue, appointments, feedback, analytics, media metadata and gold-billing records. The current migration set includes the multi-photo gold-bill relation.
+## Current limitations / not implemented
 
-A previous setup session reported that migrations `0001` through `0005` were applied to remote D1. Re-check the migration list before applying anything again.
+- No customer appointment or feedback forms.
+- No customer accounts or Google sign-in.
+- No online payment gateway; payments are manually recorded by the owner.
+- No automatic stock/inventory accounting, POS, shipping or loyalty.
+- No automatic SMS/email/WhatsApp notifications.
+- No external live precious-metal market feed; the owner supplies and timestamps business reference rates.
+- No full dynamic logo/favicon/social-sharing brand-asset manager yet.
+- No image compression/thumbnail pipeline or R2 usage-threshold notifications yet.
+- Google Business Profile review synchronization requires OAuth configuration and production verification.
+- No claim is made that a production Worker deployment, R2 binding or GST compliance has been verified.
 
-Run the gold-calculation tests with:
-
-```bash
-node --test scripts/gold-calculation.test.mjs
-```
-
-GitHub Actions runs three validation workflows:
-
-- **Validate website and database** checks JavaScript syntax, runs gold-calculation tests, exercises API route/security behavior with a D1 test double (including booking validation, rate limits, origin checks, owner authentication and catalogue creation), and applies SQL migrations to an isolated SQLite database.
-- **Responsive browser smoke tests** launches Chromium against a local static copy of the customer site and owner portal, supplies deterministic API fixtures, checks customer feature routing and browser history, saved-design/catalogue interactions, owner mobile More navigation, separate Gold calculator and Bill creation routes, and tests seven viewport widths (320, 360, 390, 768, 1024, 1280 and 1440 CSS pixels). Screenshots are uploaded as a short-lived workflow artifact.
-- **Cloudflare Workers and local D1 integration smoke** applies all repository migrations to a disposable local D1 database, lets Wrangler compile the existing Functions handlers, starts the Worker with local D1 and static assets, and uses Chromium to navigate to the Booking and Feedback feature routes before submitting a customer appointment and private feedback, set up/sign in an owner, confirm the appointment, review feedback, create/edit a catalogue item and verify that the edited item is public.
-
-The API regression tests execute the actual Pages Function handler with a D1 test double. The Worker integration workflow uses a real local D1 database and the compiled API router, but it does not connect to the deployed D1 database. It uses throwaway CI-only credentials and temporary test records. No production secrets, account credentials, live business records or remote D1 resources are used. The responsive workflow still uses fixture API responses. None of these workflows validates R2/Firebase services, payment flows, physical devices, landscape orientation, assistive technology or production deployment.
-
-## Release boundaries
-
-- The original high-resolution Sri Hash logo/wordmark is not present in the repository files available for this implementation. The UI therefore uses the business name as text and does not substitute an invented logo.
-- Owner-approved product photographs are not present. Reference catalogue records must not be represented as verified stock.
-- Customer Google sign-in and customer accounts are not implemented yet. Customer browsing and enquiry remain available without sign-in.
-- R2 is not configured; product/gallery uploads, feedback-photo attachments and gold-bill photo uploads remain unavailable until the bucket and binding are tested.
-- Google review import needs owner-authorised Google API access and OAuth secrets.
-- No online payment, checkout, POS, inventory accounting or automated SMS/email sending is included.
-- Appointment requests remain pending until the owner contacts the customer and confirms the appointment.
-- The gold desk calculates from entered assumptions. It is not a purity test, hallmark verification, assay report or tax opinion. Have a qualified tax adviser verify registration, HSN, tax treatment and invoice particulars before issuing a tax invoice.
-- Confirm every public phone number, email address, business hour, service description and service-area claim with the owner before launch.
-
-## Privacy and security
-
-- Owner sessions use a signed HttpOnly, Secure, SameSite=Strict cookie and are checked against the active admin record.
-- Passwords use PBKDF2-HMAC-SHA-256.
-- Admin routes require the owner session; public endpoints expose only public data.
-- Public booking and feedback submissions have server-side validation and rate limits.
-- Private feedback and bill media require owner authorisation when storage is enabled.
-- Analytics are opt-in and use approximate browser-session identifiers, not verified people.
-- Do not collect payment card details, UPI PINs or government identity documents through this website.
-
-## Interview walkthrough
-
-For the customer and owner workflows, Cloudflare architecture, database model, security boundaries, Gold Desk and interview questions, see [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md).

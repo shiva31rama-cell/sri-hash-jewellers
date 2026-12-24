@@ -1,4 +1,4 @@
-import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, randomReference, isSameOrigin, safeEqual } from "../_lib/http.js";
+import { json, fail, readJson, text, nowIso, validPhone, normalisePhone, newId, isSameOrigin, safeEqual } from "../_lib/http.js";
 import { hashPassword, verifyPassword, createSession, readSession, requireAdmin, clearSessionCookie } from "../_lib/auth.js";
 import { calculateGoldBill, financialYearInfo } from "../_lib/gold.mjs";
 
@@ -62,10 +62,10 @@ function publicProfile(profile) {
     result.businessAddress = "";
     result.businessPincode = "";
   }
-  const publishRate = Boolean(profile.publicGoldEstimatorEnabled && Number(profile.goldRate24k999) > 0);
-  result.publicGoldEstimatorEnabled = publishRate;
-  result.goldRate24k999 = publishRate ? Number(profile.goldRate24k999) : null;
-  result.goldRateUpdatedAt = publishRate ? profile.goldRateUpdatedAt || "" : "";
+  // Gold rates and calculator configuration are owner-only in the current product scope.
+  delete result.publicGoldEstimatorEnabled;
+  delete result.goldRate24k999;
+  delete result.goldRateUpdatedAt;
   delete result.gstinPublic;
   delete result.gstRegistered;
   delete result.registeredAddress;
@@ -142,22 +142,6 @@ async function recordEvent(env, request, payload) {
     "INSERT INTO page_events(id, visitor_key, event_type, page_path, product_id, created_at) VALUES(?, ?, ?, ?, ?, ?)"
   ).bind(newId("evt"), visitorKey, payload.eventType, path || "/", productId || null, nowIso()).run();
 }
-async function checkPublicRate(env, request, kind, limit = 8) {
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const salt = env.LOGIN_RATE_SALT || env.SESSION_SECRET || "sri-hash-local";
-  const ipHash = await sha256Hex(`${salt}:${ip}`);
-  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-  const count = await env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM public_submission_attempts WHERE ip_hash=? AND submission_type=? AND attempted_at>=?"
-  ).bind(ipHash, kind, since).first();
-  if (Number(count?.n || 0) >= limit) return false;
-  await env.DB.prepare(
-    "INSERT INTO public_submission_attempts(id,ip_hash,submission_type,attempted_at) VALUES(?,?,?,?)"
-  ).bind(newId("sub"), ipHash, kind, nowIso()).run();
-  await env.DB.prepare("DELETE FROM public_submission_attempts WHERE attempted_at < ?")
-    .bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).run();
-  return true;
-}
 async function checkLoginRate(env, request) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const ipHash = await sha256Hex(`${env.LOGIN_RATE_SALT || env.SESSION_SECRET || "local"}:${ip}`);
@@ -199,16 +183,69 @@ async function storeMedia(env, file, visibility = "public") {
   ).bind(id, key, safeFileName(file.name), file.type, file.size, visibility, nowIso()).run();
   return { id, fileName: safeFileName(file.name), contentType: file.type, sizeBytes: file.size, visibility, url: `/api/media/${id}` };
 }
-async function deleteMedia(env, mediaId) {
-  const media = await env.DB.prepare("SELECT id, object_key FROM media WHERE id=?").bind(mediaId).first();
-  if (!media) return false;
+async function mediaReferenceCount(env, mediaId) {
   const usage = await env.DB.prepare(
     "SELECT (SELECT COUNT(*) FROM products WHERE image_id=?) + (SELECT COUNT(*) FROM feedback_media WHERE media_id=?) + (SELECT COUNT(*) FROM gallery_items WHERE media_id=?) + (SELECT COUNT(*) FROM gold_bills WHERE image_media_id=?) + (SELECT COUNT(*) FROM gold_bill_media WHERE media_id=?) AS n"
-  ).bind(mediaId, mediaId, mediaId, mediaId, mediaId).first();
-  if (Number(usage?.n || 0) > 0) throw new Error("This file is currently used by a product or customer feedback. Remove its product, gallery or customer-feedback reference first.");
-  await env.MEDIA?.delete(media.object_key);
-  await env.DB.prepare("DELETE FROM media WHERE id=?").bind(mediaId).run();
+  ).bind(mediaId,mediaId,mediaId,mediaId,mediaId).first();
+  return Number(usage?.n || 0);
+}
+async function moveMediaToTrash(env, mediaId) {
+  const media = await env.DB.prepare("SELECT id,deleted_at FROM media WHERE id=?").bind(mediaId).first();
+  if (!media) return false;
+  if (media.deleted_at) return true;
+  if (await mediaReferenceCount(env,mediaId)>0) {
+    throw new Error("This file is still referenced by a product, gallery entry, feedback record or bill. Remove its references before moving it to Trash.");
+  }
+  await env.DB.prepare("UPDATE media SET deleted_at=? WHERE id=? AND deleted_at IS NULL").bind(nowIso(),mediaId).run();
   return true;
+}
+async function restoreMedia(env, mediaId) {
+  const media = await env.DB.prepare("SELECT id,object_key,deleted_at FROM media WHERE id=?").bind(mediaId).first();
+  if (!media || !media.deleted_at) return false;
+  if (!env.MEDIA) throw new Error("R2 storage is not configured.");
+  const object = await env.MEDIA.head(media.object_key);
+  if (!object) throw new Error("The original R2 object is missing; this media item cannot be restored.");
+  await env.DB.prepare("UPDATE media SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL").bind(mediaId).run();
+  return true;
+}
+async function permanentlyDeleteMedia(env, mediaId) {
+  const media = await env.DB.prepare("SELECT id,object_key,deleted_at FROM media WHERE id=?").bind(mediaId).first();
+  if (!media) return false;
+  if (!media.deleted_at) throw new Error("Move this media item to Trash before permanently deleting it.");
+  if (await mediaReferenceCount(env,mediaId)>0) {
+    throw new Error("This trashed file has active references and cannot be permanently deleted.");
+  }
+  if (!env.MEDIA) throw new Error("R2 storage is not configured.");
+  await env.MEDIA.delete(media.object_key);
+  await env.DB.prepare("DELETE FROM media WHERE id=? AND deleted_at IS NOT NULL").bind(mediaId).run();
+  return true;
+}
+async function listMediaTrash(env) {
+  return await rows(env.DB.prepare(
+    "SELECT id,file_name,content_type,size_bytes,visibility,created_at,deleted_at FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500"
+  ));
+}
+async function getBillWithPayments(env, record) {
+  const bill = JSON.parse(record.bill_json);
+  const payments = await rows(env.DB.prepare(
+    "SELECT id,method,amount,reference,note,received_at FROM gold_bill_payments WHERE bill_id=? ORDER BY received_at,id"
+  ).bind(bill.id));
+  const totals = {cash:0,upi:0,other:0};
+  for (const payment of payments) {
+    const method = payment.method === "cash" ? "cash" : payment.method === "upi" ? "upi" : "other";
+    totals[method] = Number((totals[method]+Number(payment.amount)).toFixed(2));
+  }
+  const totalPaid = Number((totals.cash+totals.upi+totals.other).toFixed(2));
+  const grandTotal = Number(bill.grandTotal||0);
+  bill.payments = payments;
+  bill.cashPaid = totals.cash;
+  bill.upiPaid = totals.upi;
+  bill.otherPaid = totals.other;
+  bill.totalPaid = totalPaid;
+  bill.balanceDue = Number((grandTotal-totalPaid).toFixed(2));
+  bill.paymentStatus = totalPaid<=0?"unpaid":bill.balanceDue<=0?"paid":"partial";
+  bill.upiReference = payments.filter(item=>item.method==="upi").at(-1)?.reference || bill.upiReference || "";
+  return bill;
 }
 
 async function handleRequest({ request, env }) {
@@ -221,7 +258,7 @@ async function handleRequest({ request, env }) {
 
   if (path.startsWith("media/") && method === "GET") {
     const id = decodeURIComponent(path.slice(6));
-    const media = await env.DB.prepare("SELECT * FROM media WHERE id=?").bind(id).first();
+    const media = await env.DB.prepare("SELECT * FROM media WHERE id=? AND deleted_at IS NULL").bind(id).first();
     if (!media) return fail("File not found.", 404, "NOT_FOUND");
     if (!env.MEDIA) return fail("File storage is not configured yet.", 503, "MEDIA_NOT_CONFIGURED");
     if (media.visibility !== "public") {
@@ -251,7 +288,7 @@ async function handleRequest({ request, env }) {
     const category = text(url.searchParams.get("category"), 60);
     const search = text(url.searchParams.get("q"), 80).toLowerCase();
     const data = await rows(env.DB.prepare(
-      `SELECT p.*, m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id AND m.visibility='public'
+      `SELECT p.*, m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id AND m.visibility='public' AND m.deleted_at IS NULL
        WHERE p.published=1 AND (?='' OR p.category=?) AND (?='' OR lower(p.name || ' ' || p.category || ' ' || p.description) LIKE ?)
        ORDER BY p.sort_order ASC, p.created_at DESC LIMIT 100`
     ).bind(category, category, search, `%${search}%`));
@@ -270,7 +307,7 @@ async function handleRequest({ request, env }) {
 
   if (path === "public/gallery" && method === "GET") {
     const data = await rows(env.DB.prepare(
-      "SELECT g.id,g.title,g.caption,g.sort_order,m.id AS media_id,m.content_type FROM gallery_items g JOIN media m ON m.id=g.media_id WHERE g.published=1 AND m.visibility='public' ORDER BY g.sort_order ASC,g.created_at DESC LIMIT 30"
+      "SELECT g.id,g.title,g.caption,g.sort_order,m.id AS media_id,m.content_type FROM gallery_items g JOIN media m ON m.id=g.media_id WHERE g.published=1 AND m.visibility='public' AND m.deleted_at IS NULL ORDER BY g.sort_order ASC,g.created_at DESC LIMIT 30"
     ));
     return json({ gallery: data.map(item => ({ id:item.id,title:item.title,caption:item.caption,contentType:item.content_type,url:`/api/media/${item.media_id}` })) }, 200, { "cache-control":"public, max-age=60" });
   }
@@ -282,70 +319,10 @@ async function handleRequest({ request, env }) {
   }
 
   if (path === "bookings" && method === "POST") {
-    const allowed = await checkPublicRate(env, request, "booking", 8);
-    if (!allowed) return fail("Too many appointment requests from this connection. Please try again in 15 minutes.", 429, "RATE_LIMITED");
-    const data = await readJson(request, 8_000);
-    const name = validateText(data.name, 80, "Name", true);
-    const phone = normalisePhone(data.phone);
-    const email = text(data.email, 120);
-    const serviceId = text(data.serviceId, 80);
-    const date = text(data.date, 10);
-    const time = text(data.time, 5);
-    const message = text(data.message, 1200);
-    if (!validPhone(phone)) return jsonBodyError("Enter a valid contact number.");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < isoToday()) return jsonBodyError("Choose a valid appointment date.");
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return jsonBodyError("Choose an available appointment time.");
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonBodyError("Enter a valid email address.");
-    if (!serviceId) return jsonBodyError("Choose one of the available services.");
-    const service = await env.DB.prepare("SELECT id,title FROM services WHERE id=? AND published=1").bind(serviceId).first();
-    if (!service) return jsonBodyError("Choose a service currently published by the business.");
-    const parsedDate = new Date(date + "T00:00:00Z");
-    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0,10) !== date) return jsonBodyError("Choose a real calendar date.");
-    const serviceName = service.title;
-    const id = newId("book");
-    const reference = randomReference();
-    const created = nowIso();
-    await env.DB.prepare(
-      "INSERT INTO bookings(id, reference_code, customer_name, phone, email, service_id, service_name, appointment_date, appointment_time, message, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
-    ).bind(id, reference, name, phone, email, service?.id || null, serviceName, date, time, message, created, created).run();
-    await env.DB.prepare(
-      "INSERT INTO page_events(id, visitor_key, event_type, page_path, product_id, created_at) VALUES(?, ?, 'booking_cta', '/booking', NULL, ?)"
-    ).bind(newId("evt"), "booking-" + id, created).run();
-    return json({ ok: true, reference, status: "pending", message: "Your request has been received. The team will contact you to confirm the appointment. No payment has been collected." }, 201);
+    return fail("Appointment booking is not available on this website. Please contact the business through WhatsApp or its official social channels.",410,"FEATURE_DISABLED");
   }
-
   if (path === "feedback" && method === "POST") {
-    const allowed = await checkPublicRate(env, request, "feedback", 6);
-    if (!allowed) return fail("Too many feedback submissions from this connection. Please try again in 15 minutes.", 429, "RATE_LIMITED");
-    let data, files = [];
-    const contentType = request.headers.get("content-type") || "";
-    if (contentType.includes("multipart/form-data")) {
-      const parsed = await parseUpload(request, 18 * 1024 * 1024);
-      data = parsed.form;
-      files = parsed.files;
-    } else {
-      data = await readJson(request, 8_000);
-    }
-    const get = key => data instanceof FormData ? data.get(key) : data[key];
-    const rating = Number(get("rating"));
-    const message = text(get("message"), 1200);
-    const name = text(get("name"), 80) || "Customer";
-    const phone = normalisePhone(get("phone"));
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return jsonBodyError("Choose a rating from 1 to 5.");
-    if (message.length < 8) return jsonBodyError("Please add a little more detail to your feedback.");
-    if (phone && !validPhone(phone)) return jsonBodyError("Enter a valid contact number or leave it blank.");
-    if (files.length && !env.MEDIA) return fail("Photo uploads are not configured yet. Please send your feedback without an attachment.", 503, "MEDIA_NOT_CONFIGURED");
-    if (files.length > 3) return jsonBodyError("You can attach up to three photos.");
-    const id = newId("fb");
-    const created = nowIso();
-    await env.DB.prepare(
-      "INSERT INTO feedback(id, customer_name, phone, rating, message, source, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, 'website', 'new', ?, ?)"
-    ).bind(id, name, phone, rating, message, created, created).run();
-    for (const file of files) {
-      const media = await storeMedia(env, file, "private");
-      await env.DB.prepare("INSERT INTO feedback_media(feedback_id, media_id) VALUES(?, ?)").bind(id, media.id).run();
-    }
-    return json({ ok: true, message: "Thank you. Your feedback has been sent to the business team." }, 201);
+    return fail("Website feedback submissions are disabled. Please use the business's official communication channels.",410,"FEATURE_DISABLED");
   }
 
   if (path === "admin/setup" && method === "POST") {
@@ -399,29 +376,25 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/dashboard" && method === "GET") {
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const today = new Date().toISOString().slice(0, 10);
-      const [views, visitors, products, pending, confirmed, feedbackNew, totalBookings, recentBookings, topProducts, eventTotals] = await Promise.all([
+      const [views,visitors,products,gallery,bills,media,eventTotals] = await Promise.all([
         env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
         env.DB.prepare("SELECT COUNT(DISTINCT visitor_key) AS n FROM page_events WHERE event_type='page_view' AND created_at>=?").bind(since).first(),
         env.DB.prepare("SELECT COUNT(*) AS n FROM products WHERE published=1").first(),
-        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='pending'").first(),
-        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status='confirmed' AND appointment_date>=?").bind(today).first(),
-        env.DB.prepare("SELECT COUNT(*) AS n FROM feedback WHERE status='new'").first(),
-        env.DB.prepare("SELECT COUNT(*) AS n FROM bookings").first(),
-        env.DB.prepare("SELECT id, reference_code, customer_name, phone, service_name, appointment_date, appointment_time, status, created_at FROM bookings ORDER BY created_at DESC LIMIT 6").all(),
-        env.DB.prepare("SELECT product_id, COUNT(*) AS views FROM page_events WHERE event_type='product_interest' AND created_at>=? AND product_id IS NOT NULL GROUP BY product_id ORDER BY views DESC LIMIT 5").bind(since).all(),
-        env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type").bind(since).all()
+        env.DB.prepare("SELECT COUNT(*) AS n FROM gallery_items WHERE published=1").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM gold_bills").first(),
+        env.DB.prepare("SELECT COUNT(*) AS n FROM media WHERE deleted_at IS NULL").first(),
+        env.DB.prepare("SELECT event_type, COUNT(*) AS total FROM page_events WHERE created_at>=? GROUP BY event_type ORDER BY total DESC").bind(since).all()
       ]);
       return json({
-        stats: {
-          pageViews30d: Number(views?.n || 0), uniqueVisitors30d: Number(visitors?.n || 0),
-          publishedProducts: Number(products?.n || 0), pendingBookings: Number(pending?.n || 0),
-          upcomingConfirmed: Number(confirmed?.n || 0), newFeedback: Number(feedbackNew?.n || 0),
-          totalBookings: Number(totalBookings?.n || 0)
+        stats:{
+          pageViews30d:Number(views?.n||0),
+          uniqueVisitors30d:Number(visitors?.n||0),
+          publishedProducts:Number(products?.n||0),
+          publishedGallery:Number(gallery?.n||0),
+          totalBills:Number(bills?.n||0),
+          activeMedia:Number(media?.n||0)
         },
-        recentBookings: recentBookings.results || [],
-        popularProducts: topProducts.results || [],
-        eventTotals: eventTotals.results || []
+        eventTotals:eventTotals.results||[]
       });
     }
 
@@ -475,7 +448,7 @@ async function handleRequest({ request, env }) {
     }
 
     if (path === "admin/products" && method === "GET") {
-      const data = await rows(env.DB.prepare("SELECT p.*,m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id WHERE 1=1 ORDER BY p.sort_order,p.created_at DESC"));
+      const data = await rows(env.DB.prepare("SELECT p.*,m.id AS media_id FROM products p LEFT JOIN media m ON m.id=p.image_id AND m.deleted_at IS NULL WHERE 1=1 ORDER BY p.sort_order,p.created_at DESC"));
       return json({ products: data.map(cleanProduct) });
     }
     if (path === "admin/products" && method === "POST") {
@@ -605,18 +578,62 @@ async function handleRequest({ request, env }) {
       return json({ ok: true });
     }
 
+    if (path.startsWith("admin/media/") && path.endsWith("/preview") && method === "GET") {
+      const id=decodeURIComponent(path.slice("admin/media/".length,-"/preview".length));
+      const media=await env.DB.prepare("SELECT object_key,content_type FROM media WHERE id=?").bind(id).first();
+      if(!media)return fail("Media file not found.",404,"NOT_FOUND");
+      if(!env.MEDIA)return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
+      const object=await env.MEDIA.get(media.object_key);
+      if(!object)return fail("The original R2 object is missing.",404,"NOT_FOUND");
+      return makePublicImageResponse(object,media.content_type,true);
+    }
     if (path === "admin/media" && method === "GET") {
-      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,visibility,created_at FROM media ORDER BY created_at DESC LIMIT 200"));
+      const data = await rows(env.DB.prepare("SELECT id,file_name,content_type,size_bytes,visibility,created_at FROM media WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 200"));
       return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}` })) });
     }
+    if (path === "admin/media/trash" && method === "GET") {
+      const data = await listMediaTrash(env);
+      return json({ media: data.map(item => ({ ...item, url: `/api/media/${item.id}` })) });
+    }
+    if (path === "admin/media/trash/empty" && method === "POST") {
+      if (!env.MEDIA) return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
+      let deleted = 0;
+      // Process bounded batches so Empty Trash works even when the library has
+      // more than one page of historical items.
+      while (true) {
+        const batch = await listMediaTrash(env);
+        if (!batch.length) break;
+        for (const item of batch) {
+          await permanentlyDeleteMedia(env,item.id);
+          deleted += 1;
+        }
+      }
+      return json({ok:true,deleted});
+    }
+    if (path.startsWith("admin/media/") && path.endsWith("/restore") && method === "POST") {
+      if (!env.MEDIA) return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
+      const id=decodeURIComponent(path.slice("admin/media/".length,-"/restore".length));
+      try {
+        const restored=await restoreMedia(env,id);
+        return restored?json({ok:true}):fail("Trashed media item not found.",404,"NOT_FOUND");
+      } catch(error) { return fail(error.message,409,"MEDIA_RESTORE_FAILED"); }
+    }
+    if (path.startsWith("admin/media/") && path.endsWith("/permanent") && method === "DELETE") {
+      if (!env.MEDIA) return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
+      const id=decodeURIComponent(path.slice("admin/media/".length,-"/permanent".length));
+      try {
+        const deleted=await permanentlyDeleteMedia(env,id);
+        return deleted?json({ok:true}):fail("Trashed media item not found.",404,"NOT_FOUND");
+      } catch(error) { return fail(error.message,409,"MEDIA_PURGE_FAILED"); }
+    }
     if (path === "admin/gallery" && method === "GET") {
-      const data = await rows(env.DB.prepare("SELECT g.*,m.file_name,m.content_type,m.id AS media_id FROM gallery_items g JOIN media m ON m.id=g.media_id ORDER BY g.sort_order,g.created_at DESC"));
+      const data = await rows(env.DB.prepare("SELECT g.*,m.file_name,m.content_type,m.id AS media_id FROM gallery_items g JOIN media m ON m.id=g.media_id AND m.deleted_at IS NULL ORDER BY g.sort_order,g.created_at DESC"));
       return json({ gallery: data.map(item => ({id:item.id,mediaId:item.media_id,title:item.title,caption:item.caption,sortOrder:item.sort_order,published:Boolean(item.published),fileName:item.file_name,contentType:item.content_type,url:`/api/media/${item.media_id}`})) });
     }
     if (path === "admin/gallery" && method === "POST") {
       const data = await readJson(request,8_000);
       const mediaId = validateText(data.mediaId,80,"Media file",true);
-      const media = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public'").bind(mediaId).first();
+      const media = await env.DB.prepare("SELECT id FROM media WHERE id=? AND visibility='public' AND deleted_at IS NULL").bind(mediaId).first();
       if (!media) return jsonBodyError("Choose a public file from the media library.");
       const id = newId("gal"), now = nowIso();
       await env.DB.prepare("INSERT INTO gallery_items(id,media_id,title,caption,sort_order,published,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
@@ -646,14 +663,11 @@ async function handleRequest({ request, env }) {
       return json({ ok: true, media: stored },201);
     }
     if (path.startsWith("admin/media/") && method === "DELETE") {
-      const id = decodeURIComponent(path.split("/")[2] || "");
-      if (!env.MEDIA) return fail("Media deletion is unavailable until the Cloudflare R2 MEDIA binding is configured.", 503, "MEDIA_NOT_CONFIGURED");
+      const id=decodeURIComponent(path.slice("admin/media/".length));
       try {
-        const deleted = await deleteMedia(env,id);
-        return deleted ? json({ok:true}) : fail("File not found.",404,"NOT_FOUND");
-      } catch (error) {
-        return fail(error.message,409,"MEDIA_IN_USE");
-      }
+        const moved=await moveMediaToTrash(env,id);
+        return moved?json({ok:true,trashed:true}):fail("Media file not found.",404,"NOT_FOUND");
+      } catch(error) { return fail(error.message,409,"MEDIA_IN_USE"); }
     }
 
     if (path === "admin/reviews" && method === "GET") {
@@ -779,17 +793,17 @@ async function handleRequest({ request, env }) {
 
     if (path === "admin/gold-bills" && method === "GET") {
       const bills = await rows(env.DB.prepare(
-        "SELECT id,bill_number,bill_type,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,grand_total,created_at FROM gold_bills ORDER BY created_at DESC LIMIT 200"
+        "SELECT b.id,b.bill_number,b.bill_type,b.document_kind,b.status,b.customer_name,b.customer_phone,b.item_name,b.net_gold_weight,b.purity_label,b.grand_total,b.created_at,COALESCE((SELECT SUM(p.amount) FROM gold_bill_payments p WHERE p.bill_id=b.id),0) AS total_paid FROM gold_bills b ORDER BY b.created_at DESC LIMIT 200"
       ));
       return json({bills});
     }
     if (path === "admin/gold-bills" && method === "POST") {
-      const input = await readJson(request, 12_000);
+      const input = await readJson(request, 20_000);
       const profile = await getProfile(env.DB);
       const calculated = calculateGoldBill(input, profile);
       const billType = calculated.gstEnabled ? "tax_invoice" : "estimate";
+      const series = calculated.gstEnabled ? "INV" : calculated.documentKind==="customer_bill" ? "BILL" : "EST";
       const fy = financialYearInfo();
-      const series = calculated.gstEnabled ? "INV" : "EST";
       const sequence = await env.DB.prepare(
         "INSERT INTO bill_sequences(series,financial_year,last_number) VALUES(?,?,1) ON CONFLICT(series,financial_year) DO UPDATE SET last_number=last_number+1 RETURNING last_number"
       ).bind(series, fy.label).first();
@@ -802,68 +816,108 @@ async function handleRequest({ request, env }) {
       const imageMediaIds = [...new Set([...(calculated.imageMediaId ? [calculated.imageMediaId] : []), ...requestedImageIds])].slice(0, 6);
       if (imageMediaIds.length) {
         const placeholders = imageMediaIds.map(() => "?").join(",");
-        const photos = await rows(env.DB.prepare("SELECT id FROM media WHERE visibility='private' AND id IN ("+placeholders+")").bind(...imageMediaIds));
-        if (photos.length !== imageMediaIds.length) return jsonBodyError("One or more bill photos are missing or are not private owner uploads.");
+        const photos = await rows(env.DB.prepare("SELECT id FROM media WHERE visibility='private' AND deleted_at IS NULL AND id IN ("+placeholders+")").bind(...imageMediaIds));
+        if (photos.length !== imageMediaIds.length) return jsonBodyError("One or more bill photos are missing or are not private active owner uploads.");
       }
       const created = nowIso();
+      const paymentEntries = [
+        {method:"cash",amount:calculated.cashPaid,reference:"",note:calculated.paymentNote||""},
+        {method:"upi",amount:calculated.upiPaid,reference:calculated.upiReference||"",note:calculated.paymentNote||""},
+        {method:"other",amount:calculated.otherPaid,reference:"",note:calculated.paymentNote||""}
+      ].filter(item=>Number(item.amount)>0).map(item=>({...item,id:newId("pay"),billId,receivedAt:created,createdAt:created}));
       const snapshot = {
         ...calculated,
         id: billId,
         billNumber,
         billType,
-        status: "issued",
-        businessName: calculated.gstEnabled ? profile.registeredBusinessName : profile.businessName,
-        businessAddress: calculated.gstEnabled ? profile.registeredAddress : profile.address,
-        businessPhone: profile.primaryPhone,
-        businessEmail: profile.email,
-        businessGSTIN: calculated.gstEnabled ? profile.gstin : "",
-        businessState: calculated.gstEnabled ? profile.businessState : "",
-        businessStateCode: calculated.gstEnabled ? profile.businessStateCode : "",
-        imageMediaId: imageMediaIds[0] || null,
-        templateId: /^[a-z]{3,16}$/.test(String(input.billTemplate||"classic")) ? String(input.billTemplate||"classic") : "classic",
+        documentKind:calculated.documentKind,
+        status:"issued",
+        businessName:calculated.gstEnabled?profile.registeredBusinessName:profile.businessName,
+        businessAddress:calculated.gstEnabled?profile.registeredAddress:profile.address,
+        businessPhone:profile.primaryPhone,
+        businessEmail:profile.email,
+        businessGSTIN:calculated.gstEnabled?profile.gstin:"",
+        businessState:calculated.gstEnabled?profile.businessState:"",
+        businessStateCode:calculated.gstEnabled?profile.businessStateCode:"",
+        imageMediaId:imageMediaIds[0]||null,
+        templateId:/^[a-z]{3,16}$/.test(String(input.billTemplate||"classic"))?String(input.billTemplate||"classic"):"classic",
         imageMediaIds,
-        imageUrls: imageMediaIds.map(id => "/api/media/" + id),
-        imageUrl: imageMediaIds[0] ? "/api/media/" + imageMediaIds[0] : "",
-        createdAt: created,
-        disclaimer: calculated.gstEnabled
-          ? "Tax invoice data prepared from the business registration details configured by the owner. Confirm applicable HSN, invoice particulars and tax treatment with the business tax adviser before issue."
-          : "NON-TAX GOLD VALUATION ESTIMATE. This is not a GST tax invoice, assay report or hallmark certificate. Actual weight, purity, market rate, making, wastage, stones, availability and final charges must be verified by the seller before sale."
+        imageUrls:imageMediaIds.map(id=>"/api/media/"+id),
+        imageUrl:imageMediaIds[0]?"/api/media/"+imageMediaIds[0]:"",
+        payments:paymentEntries,
+        createdAt:created,
+        disclaimer:calculated.gstEnabled
+          ?"Tax invoice data prepared from the business registration details configured by the owner. Confirm applicable HSN, invoice particulars and tax treatment with the business tax adviser before issue."
+          :calculated.documentKind==="customer_bill"
+            ?"CUSTOMER BILL. Verify item description, measured weight, purity, rate, charges and payments with the customer. This document is not a hallmark certificate or assay report."
+            :"NON-TAX GOLD VALUATION ESTIMATE. This is not a GST tax invoice, assay report or hallmark certificate. Actual weight, purity, market rate, making, wastage, stones, availability and final charges must be verified before sale."
       };
-      await env.DB.prepare(
-        "INSERT INTO gold_bills(id,bill_number,bill_type,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,taxable_value,gst_amount,grand_total,image_media_id,bill_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-      ).bind(
-        billId,billNumber,billType,"issued",calculated.customerName,calculated.customerPhone,
-        calculated.itemName,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,
-        calculated.rateBasis,calculated.ratePerGram,calculated.baseGoldValue,calculated.taxableValue,
-        calculated.gstAmount,calculated.grandTotal,imageMediaIds[0] || null,JSON.stringify(snapshot),created
-      ).run();
-      for (let index=0; index<imageMediaIds.length; index++) {
-        await env.DB.prepare("INSERT INTO gold_bill_media(bill_id,media_id,sort_order) VALUES(?,?,?)")
-          .bind(billId,imageMediaIds[index],index).run();
+      const statements = [
+        env.DB.prepare(
+          "INSERT INTO gold_bills(id,bill_number,bill_type,document_kind,status,customer_name,customer_phone,item_name,net_gold_weight,purity_label,fineness_ppt,rate_basis,rate_per_gram,base_gold_value,taxable_value,gst_amount,grand_total,image_media_id,bill_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        ).bind(
+          billId,billNumber,billType,calculated.documentKind,"issued",calculated.customerName,calculated.customerPhone,
+          calculated.itemName,calculated.netGoldWeight,calculated.purityLabel,calculated.finenessPpt,calculated.rateBasis,
+          calculated.ratePerGram,calculated.baseGoldValue,calculated.taxableValue,calculated.gstAmount,calculated.grandTotal,
+          imageMediaIds[0]||null,JSON.stringify(snapshot),created
+        )
+      ];
+      for(let index=0;index<imageMediaIds.length;index++){
+        statements.push(env.DB.prepare("INSERT INTO gold_bill_media(bill_id,media_id,sort_order) VALUES(?,?,?)").bind(billId,imageMediaIds[index],index));
       }
+      for(const payment of paymentEntries){
+        statements.push(env.DB.prepare(
+          "INSERT INTO gold_bill_payments(id,bill_id,method,amount,reference,note,received_at,created_at) VALUES(?,?,?,?,?,?,?,?)"
+        ).bind(payment.id,billId,payment.method,payment.amount,payment.reference,payment.note,payment.receivedAt,payment.createdAt));
+      }
+      await env.DB.batch(statements);
       return json({ok:true,bill:snapshot},201);
     }
+    if (path.startsWith("admin/gold-bills/") && path.endsWith("/payments") && method === "POST") {
+      const id=decodeURIComponent(path.split("/")[2]||"");
+      const input=await readJson(request,4_000);
+      const methodName=text(input.method,24).toLowerCase();
+      if(!["cash","upi","bank_transfer","card","other"].includes(methodName))return jsonBodyError("Choose cash, UPI, bank transfer, card or other as the payment method.");
+      const amount=Number(input.amount);
+      if(!Number.isFinite(amount)||amount<=0||amount>100000000)return jsonBodyError("Enter a payment amount greater than zero.");
+      const record=await env.DB.prepare("SELECT id,status,bill_json FROM gold_bills WHERE id=?").bind(id).first();
+      if(!record)return fail("Gold bill not found.",404,"NOT_FOUND");
+      if(record.status!=="issued")return fail("Payments cannot be added to a void bill.",409,"BILL_VOID");
+      const created=nowIso(),paymentId=newId("pay"),reference=text(input.reference,100),note=text(input.note,300);
+      const result=await env.DB.prepare(
+        "INSERT INTO gold_bill_payments(id,bill_id,method,amount,reference,note,received_at,created_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM gold_bills b WHERE b.id=? AND b.status='issued' AND ? <= b.grand_total-COALESCE((SELECT SUM(p.amount) FROM gold_bill_payments p WHERE p.bill_id=b.id),0))"
+      ).bind(paymentId,id,methodName,amount,reference,note,created,created,id,amount).run();
+      if(!result.meta?.changes) {
+        const latest=await env.DB.prepare("SELECT grand_total,status FROM gold_bills WHERE id=?").bind(id).first();
+        if(!latest)return fail("Gold bill not found.",404,"NOT_FOUND");
+        if(latest.status!=="issued")return fail("Payments cannot be added to a void bill.",409,"BILL_VOID");
+        const total=await env.DB.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM gold_bill_payments WHERE bill_id=?").bind(id).first();
+        const balance=Math.max(0,Number(latest.grand_total)-Number(total?.n||0));
+        return jsonBodyError("Payment cannot exceed the outstanding balance of "+balance.toFixed(2)+".");
+      }
+      return json({ok:true,payment:{id:paymentId,method:methodName,amount,reference,note,received_at:created}});
+    }
     if (path.startsWith("admin/gold-bills/") && method === "GET") {
-      const id = decodeURIComponent(path.split("/")[2] || "");
-      const record = await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
-      if (!record) return fail("Gold bill not found.",404,"NOT_FOUND");
-      return json({bill:JSON.parse(record.bill_json)});
+      const id=decodeURIComponent(path.split("/")[2]||"");
+      const record=await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
+      if(!record)return fail("Gold bill not found.",404,"NOT_FOUND");
+      return json({bill:await getBillWithPayments(env,record)});
     }
     if (path.startsWith("admin/gold-bills/") && method === "PATCH") {
-      const id = decodeURIComponent(path.split("/")[2] || "");
-      const input = await readJson(request, 2_000);
-      if (text(input.status,20) !== "void") return jsonBodyError("Issued bills are retained. Only the VOID status is supported.");
-      const result = await env.DB.prepare("UPDATE gold_bills SET status='void' WHERE id=? AND status='issued'").bind(id).run();
-      if (!result.meta?.changes) return fail("Bill not found or already void.",404,"NOT_FOUND");
-      const record = await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
-      if (record) {
-        const snapshot = JSON.parse(record.bill_json);
-        snapshot.status = "void";
+      const id=decodeURIComponent(path.split("/")[2]||"");
+      const input=await readJson(request,2_000);
+      if(text(input.status,20)!=="void")return jsonBodyError("Issued bills are retained. Only the VOID status is supported.");
+      const result=await env.DB.prepare("UPDATE gold_bills SET status='void' WHERE id=? AND status='issued'").bind(id).run();
+      if(!result.meta?.changes)return fail("Bill not found or already void.",404,"NOT_FOUND");
+      const record=await env.DB.prepare("SELECT bill_json FROM gold_bills WHERE id=?").bind(id).first();
+      if(record){
+        const snapshot=JSON.parse(record.bill_json);
+        snapshot.status="void";
         await env.DB.prepare("UPDATE gold_bills SET bill_json=? WHERE id=?").bind(JSON.stringify(snapshot),id).run();
       }
       return json({ok:true});
     }
-  }
+      }
 
   return fail("API route not found.", 404, "NOT_FOUND");
 }

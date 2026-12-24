@@ -35,6 +35,7 @@ jobs:
           node --check site/admin/gold-desk.js
           node --check site/admin/admin.js
           node --check scripts/gold-calculation.test.mjs
+          node --check scripts/pages-integration-smoke.mjs
 
       - name: Run gold calculation tests
         run: node --test scripts/gold-calculation.test.mjs

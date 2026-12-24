@@ -54,6 +54,11 @@ class MockD1 {
   prepare(sql) {
     return new MockStatement(this, sql);
   }
+  async batch(statements) {
+    const results=[];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  }
 }
 
 function makeRequest(path, { method = "GET", body, headers = {} } = {}) {
@@ -77,16 +82,6 @@ async function call(path, options = {}, db = new MockD1()) {
   return { response, payload: await response.json(), db };
 }
 
-const validBooking = {
-  name: "Test Customer",
-  phone: "9876543210",
-  email: "customer@example.test",
-  serviceId: "svc-consult",
-  date: "2099-01-15",
-  time: "11:30",
-  message: "Please discuss a custom design."
-};
-
 test("cross-origin requests are rejected before database access", async () => {
   const db = new MockD1();
   const { response, payload } = await call(
@@ -105,62 +100,49 @@ test("owner endpoints reject requests without a valid session", async () => {
   assert.equal(payload.error.code, "UNAUTHENTICATED");
 });
 
-test("malformed customer JSON returns 400 instead of 500", async () => {
-  const { response, payload } = await call("bookings", {
-    method: "POST",
+test("malformed owner settings JSON returns 400 instead of 500", async () => {
+  const session = await createSession("admin-1", SESSION_SECRET);
+  const { response, payload } = await call("admin/settings", {
+    method: "PUT",
+    headers: { Cookie: session.cookie },
     body: "{not-json"
   });
   assert.equal(response.status, 400);
   assert.equal(payload.error.code, "INVALID_JSON");
 });
 
-test("a missing required booking name returns a validation error", async () => {
+test("customer appointment submission endpoint is retired", async () => {
+  const db = new MockD1();
   const { response, payload } = await call("bookings", {
     method: "POST",
-    body: { ...validBooking, name: "   " }
-  });
-  assert.equal(response.status, 400);
-  assert.equal(payload.error.code, "VALIDATION_ERROR");
-  assert.match(payload.error.message, /Name is required/);
-});
-
-test("valid booking creates a pending request without collecting payment", async () => {
-  const { response, payload, db } = await call("bookings", {
-    method: "POST",
-    body: validBooking
-  });
-  assert.equal(response.status, 201);
-  assert.equal(payload.ok, true);
-  assert.equal(payload.status, "pending");
-  assert.match(payload.reference, /^[A-Z0-9-]+$/);
-  const insert = db.writes.find(item => item.sql.startsWith("INSERT INTO bookings"));
-  assert.ok(insert, "booking row should be inserted");
-  assert.equal(insert.values[2], "Test Customer");
-  assert.equal(insert.values[7], "2099-01-15");
-  assert.equal(insert.values[8], "11:30");
-  assert.equal(insert.values[9], "Please discuss a custom design.");
-  assert.match(payload.message, /No payment has been collected/);
-});
-
-test("booking submissions are rate limited before any booking is created", async () => {
-  const db = new MockD1({ submissionCount: 8 });
-  const { response, payload } = await call("bookings", {
-    method: "POST",
-    body: validBooking
+    body: { name: "Test Customer", phone: "9876543210" }
   }, db);
-  assert.equal(response.status, 429);
-  assert.equal(payload.error.code, "RATE_LIMITED");
-  assert.equal(db.writes.some(item => item.sql.startsWith("INSERT INTO bookings")), false);
+  assert.equal(response.status, 410);
+  assert.equal(payload.error.code, "FEATURE_DISABLED");
+  assert.equal(db.writes.length, 0, "disabled appointment submissions must not write data");
 });
 
-test("feedback rejects ratings outside the 1-to-5 range", async () => {
-  const { response, payload, db } = await call("feedback", {
+test("customer feedback submission endpoint is retired", async () => {
+  const db = new MockD1();
+  const { response, payload } = await call("feedback", {
     method: "POST",
-    body: { rating: 6, message: "This feedback is long enough.", name: "Test Customer" }
-  });
-  assert.equal(response.status, 400);
-  assert.equal(payload.error.code, "VALIDATION_ERROR");
-  assert.equal(db.writes.some(item => item.sql.startsWith("INSERT INTO feedback")), false);
+    body: { rating: 5, message: "No public feedback form is required." }
+  }, db);
+  assert.equal(response.status, 410);
+  assert.equal(payload.error.code, "FEATURE_DISABLED");
+  assert.equal(db.writes.length, 0, "disabled feedback submissions must not write data");
+});
+
+test("public customer profile is read-only", async () => {
+  const db = new MockD1({profile:{businessName:"SRI HASH Jewellers",whatsappNumber:"8500004309",instagramUrl:"https://instagram.com/example",youtubeUrl:"https://youtube.com/@example"}});
+  const {response,payload}=await call("public/profile",{},db);
+  assert.equal(response.status,200);
+  assert.equal(payload.profile.whatsappNumber,"8500004309");
+  assert.equal(payload.profile.instagramUrl,"https://instagram.com/example");
+  assert.equal(payload.profile.youtubeUrl,"https://youtube.com/@example");
+  assert.equal("goldRate24k999" in payload.profile,false,"Owner-only gold reference rates must not be exposed publicly.");
+  assert.equal("publicGoldEstimatorEnabled" in payload.profile,false);
+  assert.equal(db.writes.length,0);
 });
 
 test("public profile does not expose private GST registration fields", async () => {

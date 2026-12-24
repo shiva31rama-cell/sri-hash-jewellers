@@ -119,3 +119,44 @@ test("financial year follows India April-to-March cycle", () => {
   assert.equal(financialYearInfo(new Date("2026-03-31T18:29:59.000Z")).label, "25-26");
   assert.equal(financialYearInfo(new Date("2026-04-01T00:00:00.000Z")).label, "26-27");
 });
+
+test("customer bill requires a customer name and carries an explicit document kind", () => {
+  assert.throws(() => calculateGoldBill({...base,documentKind:"customer_bill"}), /customer name/i);
+  const bill=calculateGoldBill({...base,documentKind:"customer_bill",customerName:"Rama"});
+  assert.equal(bill.documentKind,"customer_bill");
+  assert.equal(bill.grandTotal,92191.69);
+});
+
+test("initial cash and UPI payments are separate from the bill total", () => {
+  const bill=calculateGoldBill({
+    ...base,documentKind:"customer_bill",customerName:"Test Customer",
+    cashPaid:10000,upiPaid:2500,upiReference:"UPI-REF-123"
+  });
+  assert.equal(bill.grandTotal,92191.69);
+  assert.equal(bill.totalPaid,12500);
+  assert.equal(bill.balanceDue,79691.69);
+  assert.equal(bill.paymentStatus,"partial");
+  assert.equal(bill.upiReference,"UPI-REF-123");
+});
+
+test("payment amounts cannot exceed the calculated bill total", () => {
+  assert.throws(() => calculateGoldBill({
+    ...base,documentKind:"customer_bill",customerName:"Test Customer",
+    cashPaid:100000
+  }), /cannot exceed the bill total/i);
+});
+
+test("owner-defined bill fields are normalized and limited", () => {
+  const bill=calculateGoldBill({
+    ...base,documentKind:"customer_bill",customerName:"Test Customer",
+    extraFields:[{label:"Exchange weight",value:"2.500 g"},{label:"Order note",value:"Deliver after confirmation"}]
+  });
+  assert.deepEqual(bill.extraFields,[
+    {label:"Exchange weight",value:"2.500 g"},
+    {label:"Order note",value:"Deliver after confirmation"}
+  ]);
+  assert.throws(()=>calculateGoldBill({
+    ...base,documentKind:"customer_bill",customerName:"Test Customer",
+    extraFields:Array.from({length:13},(_,i)=>({label:"Field "+i,value:"x"}))
+  }), /no more than 12 additional fields/i);
+});
