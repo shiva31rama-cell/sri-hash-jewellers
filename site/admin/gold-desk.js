@@ -390,7 +390,7 @@
       document.title=title;
     },1000);
   }
-  function loadExternalScript(src, ready) {
+  function loadExternalScript(src, ready, integrity) {
     if(ready())return Promise.resolve();
     return new Promise((resolve,reject)=>{
       const existing=[...document.scripts].find(script=>script.src===src);
@@ -398,7 +398,14 @@
       const finish=()=>ready()?resolve():reject(new Error("PDF library loaded without its expected API."));
       script.addEventListener("load",finish,{once:true});
       script.addEventListener("error",()=>reject(new Error("Could not load the PDF export library.")),{once:true});
-      if(!existing){script.src=src;script.async=true;script.crossOrigin="anonymous";document.head.appendChild(script);}
+      if(!existing){
+        script.src=src;
+        script.async=true;
+        script.crossOrigin="anonymous";
+        script.referrerPolicy="no-referrer";
+        script.integrity=integrity;
+        document.head.appendChild(script);
+      }
     });
   }
   async function exportBillPdf() {
@@ -409,8 +416,16 @@
     const filename=("sri-hash-"+billNumber).replace(/[^a-z0-9_-]+/gi,"-")+".pdf";
     if(button){button.disabled=true;button.textContent="Preparing PDF…";}
     try{
-      await loadExternalScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",()=>typeof window.html2canvas==="function");
-      await loadExternalScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",()=>Boolean(window.jspdf?.jsPDF));
+      await loadExternalScript(
+        "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",
+        ()=>typeof window.html2canvas==="function",
+        "sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H"
+      );
+      await loadExternalScript(
+        "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js",
+        ()=>Boolean(window.jspdf?.jsPDF),
+        "sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/"
+      );
       const canvas=await window.html2canvas(paper,{scale:1.7,useCORS:true,allowTaint:false,backgroundColor:"#ffffff",imageTimeout:15000,logging:false,windowWidth:Math.max(paper.scrollWidth,900)});
       const PDF=window.jspdf.jsPDF;
       const pdf=new PDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
