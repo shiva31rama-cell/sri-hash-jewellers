@@ -40,7 +40,7 @@ jobs:
         run: node --test scripts/gold-calculation.test.mjs
 
       - name: Run API route and security tests
-        run: node --experimental-default-type=module --test scripts/api-routes.test.mjs
+        run: node --test scripts/api-routes.test.mjs
 
       - name: Apply database migrations to a test SQLite database
         run: |
