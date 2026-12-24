@@ -68,7 +68,7 @@ Open `/admin/`. Every `/api/admin/*` mutation requires an active owner session.
 | Metal calculator | Estimate-only calculations for gold, silver, platinum and palladium |
 | Bill creation | Save customer/item bills with photos, templates, payment records and custom fields |
 | Reports | Opt-in first-party page and product activity |
-| Google reviews | Admin-side integration surface; live sync requires Google Business Profile API/OAuth setup |
+| Customer reviews | Google review sync removed; customers use the business's official contact channels |
 
 ### Dynamic business profile
 
@@ -80,7 +80,7 @@ The owner profile is the source of truth for the customer-facing brand and conta
 - Primary and alternate phone numbers.
 - WhatsApp number.
 - Email, address/service area, working hours and map URL.
-- Instagram, Facebook, YouTube and Google review URLs.
+- Instagram, Facebook and YouTube URLs.
 - Main logo, dark-background logo, favicon and Open Graph/social-sharing image.
 - Primary and accent colours.
 - Verified legal/GST details and privacy notice.
@@ -188,7 +188,7 @@ The bill-creation module records:
 - One of the existing ten bill templates.
 - Cash, UPI and other initial payment records, references and notes.
 - Later payment entries in the normalized payment ledger.
-- Up to twelve owner-defined label/value fields.
+- Up to twelve owner-defined label/multiline-value fields, plus a separate customer-facing note. Internal owner notes are not printed.
 - Bill number, full calculation snapshot, total, amount paid, balance and payment status.
 
 Bill total, paid amount and balance are separate. Payment entries are manual records only; the site does not collect funds or initiate UPI/card/bank transfers. The API prevents a payment from exceeding the current outstanding balance.
@@ -212,7 +212,7 @@ GST invoice mode requires verified business registration and required invoice in
 | Playwright | Browser-level workflow and responsive testing |
 | GitHub Actions | Syntax, unit, SQL migration, Worker integration and responsive checks |
 | GoldAPI.dev REST API | Live spot references for four precious metals |
-| Google Business Profile APIs | Optional review sync, after owner OAuth/API setup |
+| jsPDF + html2canvas (loaded on PDF export) | Multi-page customer bill PDF downloads |
 
 No React, Firebase customer authentication, POS, payment gateway or inventory system is currently used in this repository.
 
