@@ -543,3 +543,10 @@ body[data-customer-page] main>.promotion-section{animation:customerPageEnter .24
 .invoice-paper .eyebrow{color:var(--invoice-brand-accent,#b79a62)}
 .invoice-paper .invoice-total b{color:var(--invoice-brand-primary,#233b32)}
 @media(max-width:740px){.social-cta-grid{grid-template-columns:1fr}}
+
+@media(max-width:740px){
+  .analytics-consent{
+    bottom:calc(100px + env(safe-area-inset-bottom));
+    width:calc(100% - 20px);
+  }
+}
