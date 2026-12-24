@@ -38,6 +38,7 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 
 ## Explicit exclusions
 
+- Google Reviews and Google Business Profile OAuth integration.
 - Customer login/Google sign-in.
 - Public order form or online checkout.
 - Online payment gateway.
@@ -49,4 +50,4 @@ The calculator is estimate-only. Customer bill creation stores a customer/item c
 
 ## Production gates
 
-Apply additive migrations through 0012 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `ADMIN_SETUP_TOKEN` and optional `GOLDAPI_DEV_API_KEY`, complete owner setup, then test deployed profile/media/custom-order/market-rate/billing workflows. Local CI does not prove production configuration or tax compliance.
+Apply additive migrations through 0012 to the intended D1 database, verify D1/R2 bindings, configure `SESSION_SECRET`, `PASSWORD_PEPPER`, and one-time `ADMIN_SETUP_TOKEN`, complete owner setup, and configure `GOLDAPI_DEV_API_KEY` from a GoldAPI.dev account to enable live rates. The Worker has no live-rate provider access until this secret is set. Then test deployed profile/media/custom-order/market-rate/billing workflows. Google Reviews has been removed from the active application; its historical D1 table is intentionally retained. Local CI does not prove production configuration or tax compliance.
