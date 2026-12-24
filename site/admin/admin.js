@@ -289,7 +289,10 @@ function bindProductForm() {
   root.querySelectorAll("[data-delete-product]").forEach(button => button.addEventListener("click", async () => {
     const item=state.products.find(row=>row.id===button.dataset.deleteProduct);
     if(!item || !confirm(`Delete “${item.name}” from the catalogue?`)) return;
-    try {await api(`admin/products/${encodeURIComponent(item.id)}`,{method:"DELETE"});await loadData();navigate("products");notify("Design deleted.");}catch(error){notify(error.message);}
+    const original=button.textContent;button.disabled=true;button.textContent="Deleting…";
+    try {await api(`admin/products/${encodeURIComponent(item.id)}`,{method:"DELETE"});await loadData();navigate("products");notify("Design deleted.");}
+    catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
 }
 function renderServices() {
@@ -312,7 +315,7 @@ function bindServiceForm() {
   });
   $("#reset-service").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#service-form-title").textContent="Add a service";});
   root.querySelectorAll("[data-edit-service]").forEach(button=>button.addEventListener("click",()=>{const item=state.services.find(row=>row.id===button.dataset.editService);if(!item)return;form.elements.id.value=item.id;form.elements.title.value=item.title;form.elements.icon.value=item.icon;form.elements.description.value=item.description;form.elements.sortOrder.value=item.sortOrder;form.elements.published.checked=item.published;$("#service-form-title").textContent="Edit service";form.scrollIntoView({behavior:"smooth",block:"center"});}));
-  root.querySelectorAll("[data-delete-service]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this service?"))return;try{await api(`admin/services/${encodeURIComponent(button.dataset.deleteService)}`,{method:"DELETE"});await loadData();navigate("services");notify("Service deleted.");}catch(error){notify(error.message);}}));
+  root.querySelectorAll("[data-delete-service]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this service?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/services/${encodeURIComponent(button.dataset.deleteService)}`,{method:"DELETE"});await loadData();navigate("services");notify("Service deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
 }
 function renderLocations() {
   return `
@@ -334,7 +337,7 @@ function bindLocationForm() {
   form.addEventListener("submit",async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(form).entries());values.published=form.elements.published.checked;values.sortOrder=Number(values.sortOrder||0);try{if(values.id)await api(`admin/locations/${encodeURIComponent(values.id)}`,{method:"PUT",body:JSON.stringify(values)});else await api("admin/locations",{method:"POST",body:JSON.stringify(values)});await loadData();navigate("locations");notify("Location saved.");}catch(error){notify(error.message);}});
   $("#reset-location").addEventListener("click",()=>{form.reset();form.elements.id.value="";$("#location-form-title").textContent="Add a location";});
   root.querySelectorAll("[data-edit-location]").forEach(button=>button.addEventListener("click",()=>{const item=state.locations.find(row=>row.id===button.dataset.editLocation);if(!item)return;for(const key of ["id","title","phone","address","mapUrl","hours","sortOrder"])form.elements[key].value=item[key]??"";form.elements.published.checked=item.published;$("#location-form-title").textContent="Edit location";form.scrollIntoView({behavior:"smooth",block:"center"});}));
-  root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});await loadData();navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}}));
+  root.querySelectorAll("[data-delete-location]").forEach(button=>button.addEventListener("click",async()=>{if(!confirm("Delete this location?"))return;const original=button.textContent;button.disabled=true;button.textContent="Deleting…";try{await api(`admin/locations/${encodeURIComponent(button.dataset.deleteLocation)}`,{method:"DELETE"});await loadData();navigate("locations");notify("Location deleted.");}catch(error){notify(error.message);}finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}}));
 }
 function renderMedia() {
   return `
@@ -406,26 +409,34 @@ function bindMediaMetadata() {
 function bindMediaDelete() {
   root.querySelectorAll("[data-delete-media]").forEach(button=>button.addEventListener("click",async()=>{
     if(!confirm("Move this file to Trash? It will be hidden from the website. You can restore it later."))return;
+    const original=button.textContent;button.disabled=true;button.textContent="Moving…";
     try{await api(`admin/media/${encodeURIComponent(button.dataset.deleteMedia)}`,{method:"DELETE"});await refreshMediaGrid();await refreshMedia();notify("Media moved to Trash.");}
     catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
 }
 function bindMediaTrash() {
   root.querySelectorAll("[data-restore-media]").forEach(button=>button.addEventListener("click",async()=>{
+    const original=button.textContent;button.disabled=true;button.textContent="Restoring…";
     try{await api(`admin/media/${encodeURIComponent(button.dataset.restoreMedia)}/restore`,{method:"POST",body:"{}"});await refreshMediaGrid();await refreshMedia();notify("Media restored.");}
     catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
   root.querySelectorAll("[data-permanent-media]").forEach(button=>button.addEventListener("click",async()=>{
     if(!confirm("Permanently delete this trashed file from R2? This cannot be undone."))return;
+    const original=button.textContent;button.disabled=true;button.textContent="Deleting…";
     try{await api(`admin/media/${encodeURIComponent(button.dataset.permanentMedia)}/permanent`,{method:"DELETE"});await refreshMediaGrid();notify("Media permanently deleted.");}
     catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
   const emptyTrashButton=$("#empty-media-trash");
   if(emptyTrashButton) emptyTrashButton.onclick=async()=>{
     if(!state.mediaTrash.length)return;
     if(!confirm(`Permanently delete all ${state.mediaTrash.length} files in Trash from R2? This cannot be undone.`))return;
+    const original=emptyTrashButton.textContent;emptyTrashButton.disabled=true;emptyTrashButton.textContent="Deleting all…";
     try{const result=await api("admin/media/trash/empty",{method:"POST",body:"{}"});await refreshMediaGrid();notify(`Permanently deleted ${result.deleted||0} files.`);}
     catch(error){notify(error.message);}
+    finally{if(emptyTrashButton.isConnected){emptyTrashButton.disabled=false;emptyTrashButton.textContent=original;}}
   };
 }
 function bindMediaForm() {
@@ -499,6 +510,7 @@ function bindGalleryForm() {
     const item = state.gallery.find(row => row.id === button.dataset.deleteGallery);
     if (!item || !confirm("Remove this item from the website gallery? The uploaded media file will remain in the media library.")) return;
     try {
+      button.disabled=true;button.textContent="Deleting…";
       await api(`admin/gallery/${encodeURIComponent(item.id)}`, {method:"DELETE"});
       await refreshGallery();
       navigate("gallery");
@@ -580,8 +592,10 @@ function bindCustomOrders() {
   }));
   root.querySelectorAll("[data-delete-custom-order]").forEach(button=>button.addEventListener("click",async()=>{
     if(!confirm("Delete this custom order record? This will also remove its public story."))return;
+    const original=button.textContent;button.disabled=true;button.textContent="Deleting…";
     try{await api("admin/custom-orders/"+encodeURIComponent(button.dataset.deleteCustomOrder),{method:"DELETE"});notify("Custom order deleted.");navigate("custom-orders");}
     catch(error){notify(error.message);}
+    finally{if(button.isConnected){button.disabled=false;button.textContent=original;}}
   }));
 }
 function renderSettings() {
