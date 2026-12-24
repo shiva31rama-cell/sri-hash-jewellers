@@ -69,6 +69,12 @@ async function createCustomerLedger(env, customerId, entryType, refType, refId, 
     "INSERT INTO business_customer_ledger(id,customer_id,entry_type,reference_type,reference_id,debit_paise,credit_paise,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)"
   ).bind(newId("clg"),customerId,entryType,refType,refId,debit,credit,text(note,300),nowIso());
 }
+function conditionalCustomerLedger(env, customerId, entryType, refType, refId, debit, credit, note) {
+  if (!customerId || (!debit && !credit)) return null;
+  return env.DB.prepare(
+    "INSERT INTO business_customer_ledger(id,customer_id,entry_type,reference_type,reference_id,debit_paise,credit_paise,note,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()>0"
+  ).bind(newId("clg"),customerId,entryType,refType,refId,debit,credit,text(note,300),nowIso());
+}
 async function handleBusinessRequest({request,env,path,method,url,admin}) {
   if (!path.startsWith("admin/business/")) return null;
 
