@@ -57,7 +57,7 @@ const NAV = [
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
 const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
-const MOBILE_MORE=["products","customers","suppliers","inventory","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","exchanges","accounts","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
+const MOBILE_MORE=["products","customers","suppliers","metal-stock","purchases","expenses","karigars","jobs","repairs","business-reports","exchanges","accounts","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
