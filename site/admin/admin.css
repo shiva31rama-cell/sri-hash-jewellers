@@ -884,3 +884,32 @@ td,th{border-color:#ece7dd}
 .checkbox-field input{flex:0 0 auto;width:17px;height:17px;margin:1px 0 0;accent-color:var(--gold)}
 .checkbox-field span{min-width:0}
 @media(max-width:560px){.exchange-preview{padding:12px}.checkbox-field{font-size:11px}}
+
+
+/* Multi-item POS invoice */
+.pos-lines-wrap{display:grid;gap:14px}
+.pos-lines-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid var(--line,#e8dfd2)}
+.pos-lines-head h3{margin:0;font-size:1rem}
+.pos-lines-head p{margin:4px 0 0;color:var(--muted,#766d62);font-size:.86rem}
+.pos-lines-head .action-btn{white-space:nowrap}
+#biz-pos-lines{display:grid;gap:12px}
+.pos-line{display:grid;grid-template-columns:minmax(220px,2fr) minmax(100px,.7fr) minmax(150px,1fr) minmax(120px,.8fr);gap:12px;align-items:end;padding:14px;border:1px solid var(--line,#e8dfd2);border-radius:14px;background:var(--surface-soft,#faf8f4)}
+.pos-line-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pos-line-head strong{font-size:.88rem}
+.pos-line-total{display:grid;gap:4px;min-height:42px;align-content:center}
+.pos-line-total span,.pos-totals span{font-size:.78rem;color:var(--muted,#766d62)}
+.pos-line-total strong{font-size:.98rem;font-variant-numeric:tabular-nums}
+.pos-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:16px;border:1px solid var(--line,#e8dfd2);border-radius:14px;background:var(--surface-soft,#faf8f4)}
+.pos-totals>div{display:grid;gap:5px}
+.pos-totals strong{font-size:1.08rem;font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .pos-lines-head{align-items:flex-start;flex-direction:column}
+ .pos-line{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pos-line .field:first-of-type{grid-column:1/-1}
+ .pos-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:420px){
+ .pos-line{grid-template-columns:minmax(0,1fr)}
+ .pos-line .field:first-of-type{grid-column:auto}
+ .pos-totals{grid-template-columns:minmax(0,1fr)}
+}
