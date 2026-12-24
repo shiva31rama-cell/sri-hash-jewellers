@@ -773,8 +773,16 @@ function renderSettings() {
     ["secondaryPhone","Alternate contact number",p.secondaryPhone,"tel"],["whatsappNumber","WhatsApp number · include country code",p.whatsappNumber,"tel"],["email","Business email",p.email,"email"],
     ["address","Public service area / address",p.address,"text"],["hours","Business hours",p.hours,"text"],["mapUrl","Google Maps directions URL",p.mapUrl,"url"],
     ["instagramUrl","Instagram profile URL",p.instagramUrl,"url"],["facebookUrl","Facebook page URL",p.facebookUrl,"url"],
-    ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"],["registeredBusinessName","Registered legal name (optional)",p.registeredBusinessName,"text"],
-    ["tradeName","Trade / shop name (optional)",p.tradeName,"text"],["gstin","GSTIN (optional)",p.gstin,"text"],["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],["businessState","Registered state",p.businessState,"text"],["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],["businessAddress","Public business address (optional)",p.businessAddress,"text"],["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
+    ["youtubeUrl","YouTube channel URL",p.youtubeUrl,"url"]
+  ];
+  const legalFields=[
+    ["registeredBusinessName","Registered legal name",p.registeredBusinessName,"text"],
+    ["tradeName","Trade / shop name",p.tradeName,"text"],["gstin","GSTIN",p.gstin,"text"],
+    ["registeredAddress","Registered address (GST certificate)",p.registeredAddress,"text"],
+    ["businessState","Registered state",p.businessState,"text"],
+    ["businessStateCode","State code (2 digits)",p.businessStateCode,"text"],
+    ["businessAddress","Public business address (optional)",p.businessAddress,"text"],
+    ["businessPincode","Registered PIN code (6 digits)",p.businessPincode,"text"]
   ];
   const assets=[
     ["brandLogoMediaId","brandLogoFile","Main website logo"],
@@ -792,17 +800,23 @@ function renderSettings() {
         <label class="field"><span>Accent brand colour</span><input name="brandAccentColor" type="color" value="${esc(p.brandAccentColor||"#b79a62")}"></label>
         <div class="notice span-two">The logo, favicon and social-sharing image are selected independently. For best results use a transparent PNG/WebP logo, a square favicon and a 1200 × 630 social-sharing image.</div>
       </div></section>
-      <section class="panel editor-panel span-two"><div class="panel-head"><h2>Business profile & public contact</h2><small>Publicly displayed details</small></div><div class="form-grid">
+      <section class="panel editor-panel span-two"><div class="panel-head"><div><span class="dashboard-kicker">01 · CUSTOMER-FACING BRAND</span><h2>Business identity & contact</h2><small>These details are visible to customers on the public website.</small></div></div><div class="panel-body"><div class="form-grid">
         ${fields.map(([key,label,value,type])=>`<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}" maxlength="500" value="${esc(value||"")}"></label>`).join("")}
-        <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800">${esc(p.description)}</textarea></label>
-        <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240">${esc(p.hallmarkDisclosure)}</textarea></label>
-        <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800">${esc(p.privacyNotice)}</textarea></label>
-        <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate</label>
-        <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website</label>
-        <label class="checkline span-two"><input name="marketRatesPublic" type="checkbox" ${p.marketRatesPublic!==false?"checked":""}> Display owner-approved live metal reference rates on the customer website</label>
-        <div class="notice warning span-two">Office branches, addresses, branch phone numbers and opening hours are managed separately in the Locations module. Gold market references are managed in Market rates.</div>
-        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save complete business profile</button><span class="subtle">Choose a logo, preview it, then save. Upload and profile publishing happen together; the customer website updates on refresh.</span></div><div class="auth-status span-two" id="settings-status" role="status" aria-live="polite"></div>
-      </div></section>
+        <label class="field span-two"><span>Business description</span><textarea name="description" maxlength="1800" rows="3" placeholder="Describe the business and the customer experience in clear, factual language.">${esc(p.description)}</textarea><small class="field-help">Shown in the customer-facing hero and business information.</small></label>
+        <label class="field span-two"><span>Hallmark / product disclosure (only verified claims)</span><textarea name="hallmarkDisclosure" maxlength="240" rows="2">${esc(p.hallmarkDisclosure)}</textarea></label>
+      </div></div></section>
+      <section class="panel editor-panel span-two"><div class="panel-head"><div><span class="dashboard-kicker">02 · LEGAL & TAX PROFILE</span><h2>Registered business information</h2><small>Keep private business records accurate. Only publish tax details when you explicitly enable the option below.</small></div></div><div class="panel-body"><div class="form-grid">
+        ${legalFields.map(([key,label,value,type])=>`<label class="field"><span>${esc(label)}</span><input name="${key}" type="${type}" maxlength="500" value="${esc(value||"")}"></label>`).join("")}
+        <label class="checkline span-two"><input name="gstRegistered" type="checkbox" ${p.gstRegistered?"checked":""}> I confirm this business is currently GST registered and the GSTIN and registered details above are accurate.</label>
+        <label class="checkline span-two"><input name="gstinPublic" type="checkbox" ${p.gstinPublic?"checked":""}> Publish the registered name, GSTIN and registered address on the customer website.</label>
+        <div class="notice warning span-two">Do not enable GST invoicing or publish GST details until the registration data is verified. GST calculation remains locked unless the complete registration profile is valid.</div>
+      </div></div></section>
+      <section class="panel editor-panel span-two"><div class="panel-head"><div><span class="dashboard-kicker">03 · STORE FRONT & PRIVACY</span><h2>Customer presentation settings</h2><small>Control public pricing visibility and the customer-facing privacy notice.</small></div></div><div class="panel-body"><div class="form-grid">
+        <label class="checkline span-two"><input name="marketRatesPublic" type="checkbox" ${p.marketRatesPublic!==false?"checked":""}> Display owner-approved live metal reference rates on the customer website.</label>
+        <label class="field span-two"><span>Privacy notice</span><textarea name="privacyNotice" maxlength="1800" rows="3">${esc(p.privacyNotice)}</textarea><small class="field-help">The notice appears in the public website footer.</small></label>
+        <div class="notice span-two">Office branches, addresses, branch phone numbers and opening hours are managed separately in Locations. Gold and other metal prices are managed in Market rates.</div>
+        <div class="form-actions span-two"><button class="primary-btn" type="submit">Save complete business profile</button><span class="subtle">Selected images are previewed first, uploaded to R2, then published with the profile.</span></div><div class="auth-status span-two" id="settings-status" role="status" aria-live="polite"></div>
+      </div></div></section>
     </form>`;
 }
 function bindSettingsForm() {
