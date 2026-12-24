@@ -28,7 +28,6 @@ The current application is a Cloudflare Workers website with a read-only custome
 - Custom-order records and customer stories; publication requires completed status and explicit consent.
 - GoldAPI.dev spot references for gold, silver, platinum and palladium, with owner-triggered refresh and a 10-minute D1 guard.
 - Multi-metal estimate calculator and customer bill creation, private photos, bill templates and manual cash/UPI/bank/card payment ledger.
-- Optional Google Business Profile review integration, which still requires owner-authorised Google API/OAuth configuration.
 
 ## 2. Storage and data handling
 
@@ -77,9 +76,9 @@ The current product scope excludes customer login/Google sign-in, public order f
 
 - Resolve Cloudflare D1 authorization error 7403 and verify the remote migration state through `0012`.
 - Configure production `SESSION_SECRET` and one-time `ADMIN_SETUP_TOKEN`; complete first-owner setup and rotate/remove the setup token afterwards.
-- Configure `GOLDAPI_DEV_API_KEY` only if live market refresh is required. Verify provider plan, request allowance and attribution requirements before public use.
+- Configure `GOLDAPI_DEV_API_KEY` from a GoldAPI.dev account to enable live market refresh. Without this secret the Worker returns HTTP 503 from the refresh endpoint. Verify the provider plan, request allowance and attribution requirements before public use.
 - Deploy the Worker and verify production D1/R2 bindings, owner login, media upload/thumbnail/Trash/Restore, customer stories, market references, bill creation, private bill photos and exports.
-- Configure Google Business Profile OAuth only if live review synchronization is wanted.
+- Google Reviews has been removed from the active application; its historical D1 table is retained.
 - Complete physical-device/landscape checks, keyboard-only checks, screen-reader review and an accessibility audit.
 - Still pending: a safe media replacement workflow that preserves historical bill snapshots, account-level R2 analytics (the current meter is D1-tracked only), and a verified D1 backup/recovery procedure. Do not call the current tracked usage display a billing meter.
 
