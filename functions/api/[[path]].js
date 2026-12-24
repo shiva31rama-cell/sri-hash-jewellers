@@ -281,7 +281,7 @@ async function handleRequest({ request, env }) {
 
   if (path === "public/profile" && method === "GET") {
     const profile = await getProfile(env.DB);
-    return json({ profile: publicProfile(profile) }, 200, { "cache-control": "public, max-age=60" });
+    return json({ profile: publicProfile(profile) }, 200, { "cache-control": "no-store" });
   }
 
   if (path === "public/products" && method === "GET") {

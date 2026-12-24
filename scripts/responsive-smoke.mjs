@@ -160,13 +160,12 @@ async function testCustomer(browser) {
   await page.locator("#design-dialog-close").click();
   assert.equal(await dialog.evaluate(el => el.open), false);
 
-  await page.locator("#mobile-quick-nav a[href='#gold-estimator']").click();
-  assert.equal(new URL(page.url()).hash, "#/gold");
-  assert.equal(await page.locator("#gold-estimator").isVisible(), true);
-  assert.equal(await page.locator("details.advanced-fields").evaluate(el => el.open), false);
-  await page.locator("details.advanced-fields > summary").click();
-  assert.equal(await page.locator("details.advanced-fields").evaluate(el => el.open), true);
-  await page.locator("details.advanced-fields > summary").click();
+  assert.equal(await page.locator("#gold-estimator, #public-gold-form").count(), 0,
+    "The customer storefront must not expose the private owner gold calculator.");
+  assert.equal(await page.locator("#gold-quality").isVisible(), true,
+    "Read-only gold and purity information remains available to customers.");
+  await page.locator("#mobile-quick-nav a[href='#visit']").click();
+  assert.equal(new URL(page.url()).hash, "#/visit");
 
   const mobileNav = page.locator("#mobile-quick-nav");
   assert.equal(await mobileNav.evaluate(el => getComputedStyle(el).display !== "none"), true);
