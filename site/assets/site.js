@@ -4,7 +4,7 @@ function readSavedDesigns() {
   try { const value=JSON.parse(localStorage.getItem("sri-hash-saved-designs")||"[]");return Array.isArray(value)?[...new Set(value.filter(id=>typeof id==="string"))].slice(0,100):[]; }
   catch { return []; }
 }
-const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
+const state = { profile: null, products: [], services: [], locations: [], gallery: [], marketRates: [], marketRatesEnabled: false, customerStories: [], category: "All", search: "", savedIds: readSavedDesigns(), showSaved: false };
 let visitorKey = "";
 
 async function api(path, options = {}) {
@@ -265,9 +265,10 @@ function renderMarketRates(data) {
   const section=$("#market-rates");
   const rates=data?.rates||[];
   if(!section)return;
-  section.dataset.available=String(Boolean(data?.enabled&&rates.length));
-  $("#market-rates-grid").innerHTML=rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join("");
-  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:"";
+  section.dataset.available=String(Boolean(data?.enabled));
+  section.hidden=!data?.enabled;
+  $("#market-rates-grid").innerHTML=rates.length?rates.map(rate=>`<article class="market-rate-card"><span>${escapeHtml(rate.metal.toUpperCase())}</span><strong>${new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(rate.pricePerGram)||0)}</strong><small>per gram · spot reference</small></article>`).join(""):'<div class="market-rate-empty"><strong>Live market references are temporarily unavailable.</strong><span>We do not display an unverified or outdated price. Contact the shop for a current quotation.</span></div>';
+  $("#market-rates-note").innerHTML=rates.length?`Source: <a href="https://goldapi.dev/" target="_blank" rel="noopener noreferrer">GoldAPI.dev</a> live spot data · Last fetched ${escapeHtml(data.updatedAt||"time unavailable")}. These indicative prices are not an official benchmark or a guaranteed shop quotation.`:"Live data has not been refreshed successfully. No estimated price is shown.";
 }
 function renderCustomerStories(data) {
   const section=$("#customer-stories");
@@ -341,7 +342,7 @@ function navigateCustomer(page, options = {}) {
   const main = $("#home");
   const visible = new Set(CUSTOMER_ROUTE_VIEWS[route].map(selector => $(selector, main)).filter(Boolean));
   [...main.children].forEach(child => { child.hidden = !visible.has(child); });
-  if(route==="home"&&!state.marketRates.length) $("#market-rates").hidden=true;
+  if(route==="home"&&!state.marketRatesEnabled) $("#market-rates").hidden=true;
   document.body.dataset.customerPage = route;
   $$('a[href^="#"]').forEach(link => {
     const targetRoute = routeForCustomerHash(link.getAttribute("href"));
@@ -471,6 +472,7 @@ async function init() {
   state.locations=locations.locations||[];
   state.gallery=gallery.gallery||[];
   state.marketRates=marketRates.rates||[];
+  state.marketRatesEnabled=Boolean(marketRates.enabled);
   state.customerStories=customerStories.stories||[];
   renderCategories();
   renderProducts();
@@ -479,7 +481,7 @@ async function init() {
   renderGallery();
   renderHeroShowcase();
   renderMarketRates(marketRates);
-  if(activeCustomerRoute==="home")$("#market-rates").hidden=!(marketRates.enabled&&state.marketRates.length>0);
+  if(activeCustomerRoute==="home")$("#market-rates").hidden=!state.marketRatesEnabled;
   renderCustomerStories(customerStories);
   if(failures.length)showToast("Some website content could not be loaded. Other sections remain available.");
 }
