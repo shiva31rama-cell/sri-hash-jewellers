@@ -223,7 +223,7 @@
         bills.map(b=>'<tr><td><strong>'+esc(b.bill_number)+'</strong><div class="table-sub">'+dateText(b.created_at)+'</div></td><td>'+esc((b.document_kind||"valuation_estimate").replace("_"," "))+'</td><td>'+esc(nice(b.metal_type||"gold"))+'</td><td>'+esc(b.customer_name||"Walk-in customer")+'<div class="table-sub">'+esc(b.item_name)+'</div></td><td>'+Number(b.net_gold_weight).toFixed(3)+' g</td><td><strong>'+rupees(b.grand_total)+'</strong></td><td>'+rupees(b.total_paid||0)+'</td><td>'+rupees(Math.max(0,Number(b.grand_total)-Number(b.total_paid||0)))+'</td><td><span class="pill">'+esc(b.status)+'</span><div class="table-sub">'+esc(b.bill_type.replace("_"," "))+'</div></td><td><button class="action-btn" data-gold-view="'+esc(b.id)+'">View / Print</button> '+(b.status==="issued"?'<button class="action-btn danger" data-gold-void="'+esc(b.id)+'">Void</button>':"")+'</td></tr>').join("")+
         '</tbody></table></div>':'<div class="blank-state">No bills have been saved yet.</div>';
       host.querySelectorAll("[data-gold-view]").forEach(button=>button.addEventListener("click",()=>viewBill(button.dataset.goldView)));
-      host.querySelectorAll("[data-gold-void]").forEach(button=>button.addEventListener("click",()=>voidBill(button.dataset.goldVoid)));
+      host.querySelectorAll("[data-gold-void]").forEach(button=>button.addEventListener("click",()=>voidBill(button.dataset.goldVoid,button)));
     } catch(error){host.innerHTML='<div class="notice warning">'+esc(error.message)+'</div>';}
   }
   async function saveBill(event) {
@@ -336,12 +336,16 @@
     event.preventDefault();
     const form=event.currentTarget;
     const values=Object.fromEntries(new FormData(form).entries());
+    const button=form.querySelector('button[type="submit"]');
+    const original=button?.textContent||"Save payment";
+    if(button){button.disabled=true;button.textContent="Saving payment…";}
     try {
       await api("admin/gold-bills/"+encodeURIComponent(form.dataset.billId)+"/payments",{method:"POST",body:JSON.stringify(values)});
       notify("Payment entry saved.");
       await viewBill(form.dataset.billId);
       await loadBills();
     } catch(error){notify(error.message);}
+    finally{if(button?.isConnected){button.disabled=false;button.textContent=original;}}
   }
   function renderBill(b) {
     const host=$("#gold-bill-preview"),row=(label,value)=>'<div class="invoice-row"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
@@ -369,10 +373,13 @@
     host.scrollIntoView({behavior:"smooth",block:"start"});
   }
   async function viewBill(id) {try{const result=await api("admin/gold-bills/"+encodeURIComponent(id));renderBill(result.bill);}catch(error){notify(error.message);}}
-  async function voidBill(id) {
-    if(!confirm("Mark this bill as VOID? The history remains preserved."))return;
+  async function voidBill(id,button) {
+    if(!confirm("Mark this bill as VOID? The history remains preserved. It cannot be issued again."))return;
+    const original=button?.textContent||"Void";
+    if(button){button.disabled=true;button.textContent="Voiding…";}
     try{await api("admin/gold-bills/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({status:"void"})});await loadBills();notify("Bill marked VOID.");}
     catch(error){notify(error.message);}
+    finally{if(button?.isConnected){button.disabled=false;button.textContent=original;}}
   }
   function exportBills() {
     api("admin/gold-bills").then(result=>{
