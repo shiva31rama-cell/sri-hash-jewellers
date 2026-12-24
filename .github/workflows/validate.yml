@@ -71,6 +71,7 @@ jobs:
               "business_sale_payments", "business_customer_ledger", "business_expenses",
               "business_karigars", "business_karigar_jobs", "business_repairs",
               "business_audit_log", "business_metal_accounts", "business_metal_movements",
+              "business_exchanges", "business_account_openings",
           }
           actual_tables = {
               row[0] for row in database.execute(
@@ -100,6 +101,24 @@ jobs:
           assert database.execute(
               "SELECT on_hand_mg FROM business_metal_accounts WHERE id='test-metal'"
           ).fetchone() == (1000,)
+
+          database.execute(
+              """INSERT INTO business_account_openings
+                 (id,payment_method,account_label,opening_balance_paise,effective_from,created_at,updated_at)
+                 VALUES('test-opening','cash','test drawer',125000,'2026-12-24','now','now')"""
+          )
+          assert database.execute(
+              "SELECT opening_balance_paise FROM business_account_openings WHERE payment_method='cash'"
+          ).fetchone() == (125000,)
+          try:
+              database.execute(
+                  """INSERT INTO business_account_openings
+                     (id,payment_method,opening_balance_paise,effective_from,created_at,updated_at)
+                     VALUES('bad-opening','cash',-1,'2026-12-24','now','now')"""
+              )
+              raise AssertionError("Negative opening balance should be rejected.")
+          except sqlite3.IntegrityError:
+              pass
 
           first_attempt = "2026-12-24T10:00:00.000Z"
           first_cutoff = "2026-12-24T09:50:00.000Z"
