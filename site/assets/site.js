@@ -479,6 +479,7 @@ async function init() {
   renderGallery();
   renderHeroShowcase();
   renderMarketRates(marketRates);
+  if(activeCustomerRoute==="home")$("#market-rates").hidden=!(marketRates.enabled&&state.marketRates.length>0);
   renderCustomerStories(customerStories);
   if(failures.length)showToast("Some website content could not be loaded. Other sections remain available.");
 }
