@@ -913,3 +913,11 @@ td,th{border-color:#ece7dd}
  .pos-line .field:first-of-type{grid-column:auto}
  .pos-totals{grid-template-columns:minmax(0,1fr)}
 }
+
+
+.admin-language-control{display:inline-flex;align-items:center}
+#admin-language-select{min-width:82px}
+@media(max-width:760px){
+ .topbar-right{gap:6px}
+ #admin-language-select{min-width:72px;padding-left:7px;padding-right:20px;font-size:9px}
+}
