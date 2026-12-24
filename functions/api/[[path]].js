@@ -876,17 +876,22 @@ async function handleRequest({ request, env }) {
     if (path === "admin/media/trash/empty" && method === "POST") {
       if (!env.MEDIA) return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
       let deleted = 0;
-      // Process bounded batches so Empty Trash works even when the library has
-      // more than one page of historical items.
+      const failures = [];
+      // Delete in small parallel batches: faster than one serial D1/R2 round
+      // trip per object, while keeping Worker concurrency and memory bounded.
       while (true) {
-        const batch = await listMediaTrash(env);
+        const batch = (await listMediaTrash(env)).slice(0,6);
         if (!batch.length) break;
-        for (const item of batch) {
-          await permanentlyDeleteMedia(env,item.id);
-          deleted += 1;
-        }
+        const results = await Promise.allSettled(batch.map(item=>permanentlyDeleteMedia(env,item.id)));
+        results.forEach((result,index)=>{
+          if(result.status==="fulfilled")deleted+=1;
+          else failures.push({id:batch[index].id,message:String(result.reason?.message||"Deletion failed.")});
+        });
+        // Do not retry a failed first page forever. Return a partial result so
+        // the owner can inspect and retry the remaining items individually.
+        if(failures.length)break;
       }
-      return json({ok:true,deleted});
+      return json({ok:failures.length===0,deleted,failedCount:failures.length,failures});
     }
     if (path.startsWith("admin/media/") && path.endsWith("/restore") && method === "POST") {
       if (!env.MEDIA) return fail("R2 storage is not configured.",503,"MEDIA_NOT_CONFIGURED");
