@@ -48,15 +48,16 @@ window.SriHashPrepareMediaUpload = prepareMediaUpload;
 
 const root = document.querySelector("#admin-root");
 const toast = document.querySelector("#admin-toast");
-const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null };
+const state = { page: "dashboard", admin: null, profile: null, products: [], services: [], locations: [], media: [], mediaTrash: [], mediaUsage: null, gallery: [], customOrders: [], marketRates: [], marketRefresh: null, dashboard: null, analytics: null, customers: [], suppliers: [], inventory: [], purchases: [], sales: [], expenses: [] };
 const NAV = [
   ["dashboard","Overview","grid"],["products","Catalogue","gem"],["gallery","Gallery","image"],
   ["services","Services","sparkles"],["locations","Locations","map-pin"],["custom-orders","Custom orders & stories","star"],
+  ["customers","Customers","star"],["suppliers","Suppliers","tool"],["inventory","Inventory","package"],["purchases","Purchases","layers"],["pos","POS & sales","file-text"],["expenses","Expenses","chart"],
   ["market-rates","Market rates","chart"],["gold","Metal calculator","calculator"],["bills","Bill creation","file-text"],
   ["media","Media library","folder"],["analytics","Reports","chart"],["settings","Business profile","settings"]
 ];
-const MOBILE_PRIMARY=["dashboard","products","gold","bills"];
-const MOBILE_MORE=["gallery","services","locations","custom-orders","market-rates","media","analytics","settings"];
+const MOBILE_PRIMARY=["dashboard","inventory","pos","bills"];
+const MOBILE_MORE=["products","customers","suppliers","purchases","expenses","gallery","services","locations","custom-orders","market-rates","gold","media","analytics","settings"];
 function adminPageFromHash() {
   const requested = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
   return NAV.some(item => item[0] === requested) ? requested : "dashboard";
@@ -130,6 +131,7 @@ function shell() {
   const navGroups = [
     ["OVERVIEW",["dashboard"]],
     ["STOREFRONT",["products","gallery","services","locations","custom-orders"]],
+    ["BUSINESS OPERATIONS",["customers","suppliers","inventory","purchases","pos","expenses"]],
     ["BILLING",["market-rates","gold","bills"]],
     ["BUSINESS & INSIGHTS",["media","analytics","settings"]]
   ];
@@ -981,12 +983,138 @@ async function refreshAnalytics() {
   $("#product-report").innerHTML=data.products?.length?data.products.map(row=>`<tr><td>${esc(row.name)}</td><td>${esc(row.category)}</td><td>${row.views}</td></tr>`).join(""):'<tr><td colspan="3">No catalogue views yet.</td></tr>';
   $("#event-bars").innerHTML=data.events?.length?data.events.map(row=>`<div class="bar-row"><span>${nice(row.event_type)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(2,Math.round(Number(row.total)/Math.max(...data.events.map(e=>Number(e.total)),1)*100))}%"></div></div><strong>${row.total}</strong></div>`).join(""):'<p class="subtle">No customer actions recorded yet.</p>';
 }
+
+function businessMoney(value){return new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0);}
+function businessDate(value){return value?new Date(value).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"—";}
+function businessStatus(value){return '<span class="business-status">'+esc(nice(value))+'</span>';}
+async function loadBusinessLists(){
+ const [c,s,i,p,v,e]=await Promise.all([api("admin/business/customers"),api("admin/business/suppliers"),api("admin/business/inventory"),api("admin/business/purchases"),api("admin/business/sales"),api("admin/business/expenses")]);
+ state.customers=c.customers||[];state.suppliers=s.suppliers||[];state.inventory=i.items||[];state.purchases=p.purchases||[];state.sales=v.sales||[];state.expenses=e.expenses||[];
+}
+function renderCustomers(){
+ return pageHeader("BUSINESS OPERATIONS / CRM","Customers","Owner-managed customer profiles and purchase/payment records.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Add a customer</h2></div><div class="panel-body"><form id="biz-customer-form" class="form-grid">'+
+ '<label class="field"><span>Customer name *</span><input name="name" required maxlength="120"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field"><span>Email</span><input name="email" type="email" maxlength="120"></label><label class="field"><span>Date of birth</span><input name="dateOfBirth" type="date"></label>'+
+ '<label class="field"><span>Anniversary</span><input name="anniversaryDate" type="date"></label><label class="field span-two"><span>Address</span><textarea name="address" rows="2" maxlength="500"></textarea></label>'+
+ '<label class="field span-two"><span>Private notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save customer</button><span id="biz-customer-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Customer directory</h2><small>'+state.customers.length+' active</small></div><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Mobile</th><th>ID</th><th>Added</th><th></th></tr></thead><tbody>'+
+ (state.customers.length?state.customers.map(x=>'<tr><td><strong class="table-primary">'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.email||x.address||"")+'</div></td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.customerCode)+'</td><td>'+businessDate(x.createdAt)+'</td><td><button class="action-btn danger" type="button" data-biz-archive-customer="'+esc(x.id)+'">Archive</button></td></tr>').join(""):'<tr><td colspan="5"><div class="blank-state">No customers yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindCustomers(){
+ const form=$("#biz-customer-form"),status=$("#biz-customer-status");
+ form.addEventListener("submit",async e=>{e.preventDefault();const b=form.querySelector("button");b.disabled=true;const data=Object.fromEntries(new FormData(form).entries());try{await api("admin/business/customers",{method:"POST",body:JSON.stringify(data)});await loadBusinessLists();navigate("customers");notify("Customer saved.");}catch(err){status.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-archive-customer]").forEach(b=>b.addEventListener("click",async()=>{if(!confirm("Archive this customer? Existing financial records are retained."))return;b.disabled=true;try{await api("admin/business/customers/"+encodeURIComponent(b.dataset.bizArchiveCustomer)+"/archive",{method:"POST",body:"{}"});await loadBusinessLists();navigate("customers");notify("Customer archived.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+function renderSuppliers(){
+ return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Suppliers","Maintain supplier contacts for purchase records.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Add a supplier</h2></div><div class="panel-body"><form id="biz-supplier-form" class="form-grid">'+
+ '<label class="field"><span>Supplier name *</span><input name="name" required maxlength="140"></label><label class="field"><span>Mobile</span><input name="phone" type="tel" maxlength="24"></label>'+
+ '<label class="field"><span>Email</span><input name="email" type="email" maxlength="120"></label><label class="field"><span>GSTIN</span><input name="gstin" maxlength="20"></label>'+
+ '<label class="field span-two"><span>Address</span><textarea name="address" rows="2" maxlength="500"></textarea></label><div class="form-actions span-two"><button class="primary-btn" type="submit">Save supplier</button><span id="biz-supplier-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Supplier directory</h2><small>'+state.suppliers.length+' active</small></div><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Mobile</th><th>GSTIN</th><th>ID</th></tr></thead><tbody>'+
+ (state.suppliers.length?state.suppliers.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone||"—")+'</td><td>'+esc(x.gstin||"—")+'</td><td>'+esc(x.supplierCode)+'</td></tr>').join(""):'<tr><td colspan="4"><div class="blank-state">No suppliers yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindSuppliers(){const f=$("#biz-supplier-form"),st=$("#biz-supplier-status");f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/suppliers",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("suppliers");notify("Supplier saved.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});}
+function renderInventory(){
+ const metals=[["gold","Gold"],["silver","Silver"],["diamond","Diamond"],["platinum","Platinum"],["palladium","Palladium"],["other","Other"]];
+ return pageHeader("BUSINESS OPERATIONS / STOCK","Inventory & stock","Register identified items, track piece quantity and preserve stock movement history.")+
+ '<div class="notice warning">Use one SKU for a consistent item specification. Stock adjustments require a reason and are recorded in the audit trail.</div>'+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Register an item</h2></div><div class="panel-body"><form id="biz-inventory-form" class="form-grid">'+
+ '<label class="field"><span>SKU *</span><input name="sku" required maxlength="64"></label><label class="field"><span>Item name *</span><input name="name" required maxlength="140"></label>'+
+ '<label class="field"><span>Category *</span><input name="category" required maxlength="80"></label><label class="field"><span>Metal type</span><select name="metalType">'+metals.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Gross weight (g)</span><input name="grossWeight" type="number" min="0" step="0.001" value="0"></label><label class="field"><span>Stone weight (g)</span><input name="stoneWeight" type="number" min="0" step="0.001" value="0"></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="0" max="1000" value="0"></label><label class="field"><span>HUID</span><input name="huid" maxlength="40"></label>'+
+ '<label class="field"><span>Barcode / QR value</span><input name="barcode" maxlength="80"></label><label class="field"><span>Opening stock</span><input name="openingQuantity" type="number" min="0" max="10000" value="0"></label>'+
+ '<label class="field"><span>Reorder level</span><input name="reorderLevel" type="number" min="0" max="10000" value="0"></label><label class="field"><span>Unit cost (₹)</span><input name="unitCost" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Unit selling price (₹)</span><input name="unitSalePrice" type="number" min="0" step="0.01" value="0"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save item</button><span id="biz-inventory-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Stock register</h2><small>'+state.inventory.length+' SKUs</small></div><div class="table-wrap"><table><thead><tr><th>Item / SKU</th><th>Metal</th><th>Net weight</th><th>Purity</th><th>Qty</th><th>Reorder</th><th>Price</th><th></th></tr></thead><tbody>'+
+ (state.inventory.length?state.inventory.map(x=>'<tr><td><strong>'+esc(x.name)+'</strong><div class="table-sub">'+esc(x.sku)+' · '+esc(x.category)+(x.huid?' · '+esc(x.huid):'')+'</div></td><td>'+esc(nice(x.metalType))+'</td><td>'+Number(x.netWeight).toFixed(3)+' g</td><td>'+x.purityPpt+' ppt</td><td><strong>'+x.stockQuantity+'</strong></td><td>'+x.reorderLevel+'</td><td>'+businessMoney(x.unitSalePrice)+'</td><td><details class="stock-adjust-details"><summary>Adjust</summary><form data-biz-stock-adjust="'+esc(x.id)+'" class="stock-adjust-form"><input name="quantityDelta" type="number" required placeholder="+/- qty"><input name="reason" required maxlength="300" placeholder="Reason"><button class="action-btn" type="submit">Save</button></form></details></td></tr>').join(""):'<tr><td colspan="8"><div class="blank-state">No stock items yet. Register an item or receive a purchase.</div></td></tr>')+
+ '</tbody></table></div></section>';
+}
+function bindInventory(){
+ const f=$("#biz-inventory-form"),st=$("#biz-inventory-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("inventory");notify("Inventory item registered.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-stock-adjust]").forEach(f=>f.addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;try{await api("admin/business/inventory/"+encodeURIComponent(f.dataset.bizStockAdjust)+"/adjust",{method:"POST",body:JSON.stringify({quantityDelta:Number(d.quantityDelta),reason:d.reason})});await loadBusinessLists();navigate("inventory");notify("Stock movement recorded.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+function renderPurchases(){
+ return pageHeader("BUSINESS OPERATIONS / PROCUREMENT","Purchase receiving","Receive stock from suppliers. The purchase, inventory and stock movement are recorded together.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Receive a purchase</h2></div><div class="panel-body"><form id="biz-purchase-form" class="form-grid">'+
+ '<label class="field"><span>Supplier</span><select name="supplierId"><option value="">Other / walk-in supplier</option>'+state.suppliers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Supplier invoice reference</span><input name="supplierInvoiceNumber" maxlength="100"></label><label class="field"><span>Purchase date</span><input name="purchasedAt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'+
+ '<label class="field"><span>SKU *</span><input name="sku" required maxlength="64"></label><label class="field"><span>Item name *</span><input name="name" required maxlength="140"></label>'+
+ '<label class="field"><span>Category *</span><input name="category" required maxlength="80"></label><label class="field"><span>Metal type</span><select name="metalType"><option value="gold">Gold</option><option value="silver">Silver</option><option value="diamond">Diamond</option><option value="platinum">Platinum</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Gross weight (g)</span><input name="grossWeight" type="number" step="0.001" min="0" value="0"></label><label class="field"><span>Stone weight (g)</span><input name="stoneWeight" type="number" step="0.001" min="0" value="0"></label>'+
+ '<label class="field"><span>Purity (ppt)</span><input name="purityPpt" type="number" min="0" max="1000" value="0"></label><label class="field"><span>Quantity received</span><input name="quantity" type="number" min="1" max="1000" value="1"></label>'+
+ '<label class="field"><span>Unit cost (₹)</span><input name="unitCost" type="number" min="0.01" step="0.01" required></label><label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Tax / charges (₹)</span><input name="tax" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Initial payment (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label>'+
+ '<label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label><label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label><div class="notice span-two">A repeated SKU can receive more pieces only when metal type, net weight and purity match its existing specification. Use a different SKU for a different specification.</div>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Receive purchase & update stock</button><span id="biz-purchase-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Purchase register</h2><small>'+state.purchases.length+' records</small></div><div class="table-wrap"><table><thead><tr><th>Purchase</th><th>Supplier</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead><tbody>'+
+ (state.purchases.length?state.purchases.map(x=>'<tr><td>'+esc(x.purchase_number)+'</td><td>'+esc(x.supplierName||"—")+'</td><td>'+businessDate(x.purchased_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td></tr>').join(""):'<tr><td colspan="6"><div class="blank-state">No purchases recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindPurchases(){
+ const f=$("#biz-purchase-form"),st=$("#biz-purchase-status");
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;
+ const line={sku:v.sku,name:v.name,category:v.category,metalType:v.metalType,grossWeight:v.grossWeight,stoneWeight:v.stoneWeight,purityPpt:v.purityPpt,quantity:Number(v.quantity),unitCost:v.unitCost};
+ try{const r=await api("admin/business/purchases",{method:"POST",body:JSON.stringify({...v,lines:[line]})});await loadBusinessLists();navigate("purchases");notify("Purchase "+r.purchaseNumber+" received and stock updated.");}
+ catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+}
+function renderPos(){
+ const stock=state.inventory.filter(x=>x.stockQuantity>0);
+ return pageHeader("BUSINESS OPERATIONS / POINT OF SALE","POS & sales","Create a sales invoice. Stock, payment and customer ledger entries are posted together.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Create sales invoice</h2><small>Initial release: one SKU per invoice.</small></div><div class="panel-body"><form id="biz-pos-form" class="form-grid">'+
+ '<label class="field"><span>Customer</span><select name="customerId"><option value="">Walk-in customer</option>'+state.customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(x.customerCode)+'</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Inventory item *</span><select name="itemId" id="biz-pos-item" required><option value="">Choose stock</option>'+stock.map(x=>'<option value="'+esc(x.id)+'" data-price="'+esc(x.unitSalePrice)+'">'+esc(x.sku)+' · '+esc(x.name)+' · '+x.stockQuantity+' available</option>').join("")+'</select></label>'+
+ '<label class="field"><span>Quantity</span><input name="quantity" type="number" min="1" max="1000" value="1"></label><label class="field"><span>Unit selling price (₹)</span><input name="unitPrice" id="biz-pos-price" type="number" min="0.01" step="0.01" required></label>'+
+ '<label class="field"><span>Discount (₹)</span><input name="discount" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Tax rate</span><select name="taxRateBps"><option value="0">0%</option><option value="300">3%</option><option value="500">5%</option><option value="1200">12%</option><option value="1800">18%</option><option value="2800">28%</option></select></label>'+
+ '<label class="field"><span>Payment received (₹)</span><input name="paid" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Payment reference</span><input name="paymentReference" maxlength="100"></label><label class="field"><span>Sale date</span><input name="soldAt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'+
+ '<label class="field span-two"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000"></textarea></label>'+
+ '<div class="notice span-two">The selling price is entered by the operator. This POS screen does not replace the existing detailed jewellery bill workflow or legal GST invoice review.</div>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit" '+(stock.length?"":"disabled")+'>Create sale & reduce stock</button><span id="biz-pos-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Recent sales</h2><small>'+state.sales.length+' invoices</small></div><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th><th></th></tr></thead><tbody>'+
+ (state.sales.length?state.sales.map(x=>'<tr><td>'+esc(x.invoice_number)+'</td><td>'+esc(x.customer_name_snapshot||"Walk-in")+'</td><td>'+businessDate(x.sold_at)+'</td><td>'+businessMoney(x.total)+'</td><td>'+businessMoney(x.paid)+'</td><td>'+businessMoney(x.balance)+'</td><td>'+(x.status==="issued"&&x.balance>0?'<button class="action-btn" data-biz-collect="'+esc(x.id)+'" type="button">Collect</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="7"><div class="blank-state">No sales recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindPos(){
+ const f=$("#biz-pos-form"),st=$("#biz-pos-status"),sel=$("#biz-pos-item"),price=$("#biz-pos-price");
+ sel?.addEventListener("change",()=>{const o=sel.selectedOptions[0];if(o?.dataset.price)price.value=o.dataset.price;});
+ f.addEventListener("submit",async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f).entries()),b=f.querySelector("button");b.disabled=true;
+ const body={customerId:v.customerId,discount:v.discount,taxRateBps:Number(v.taxRateBps),paid:v.paid,paymentMethod:v.paymentMethod,paymentReference:v.paymentReference,soldAt:v.soldAt,notes:v.notes,lines:[{itemId:v.itemId,quantity:Number(v.quantity),unitPrice:v.unitPrice}]};
+ try{const r=await api("admin/business/sales",{method:"POST",body:JSON.stringify(body)});await loadBusinessLists();navigate("pos");notify("Sale "+r.invoiceNumber+" posted and stock reduced.");}
+ catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-collect]").forEach(b=>b.addEventListener("click",async()=>{const amount=prompt("Payment amount in rupees:");if(amount===null||!amount.trim())return;const method=prompt("Payment method: cash, upi, bank_transfer, card or other","cash");if(method===null)return;b.disabled=true;
+ try{await api("admin/business/sales/"+encodeURIComponent(b.dataset.bizCollect)+"/payments",{method:"POST",body:JSON.stringify({amount,method:method.trim().toLowerCase()})});await loadBusinessLists();navigate("pos");notify("Payment collected and ledger updated.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+function renderExpenses(){
+ return pageHeader("BUSINESS OPERATIONS / ACCOUNTS","Expenses","Record shop operating expenses. Voided entries remain in the register and audit history.")+
+ '<section class="panel editor-panel"><div class="panel-head"><h2>Record an expense</h2></div><div class="panel-body"><form id="biz-expense-form" class="form-grid">'+
+ '<label class="field"><span>Category</span><select name="category"><option>Rent</option><option>Electricity</option><option>Staff payment</option><option>Transport</option><option>Maintenance</option><option>Packaging</option><option>Bank charges</option><option>Other</option></select></label>'+
+ '<label class="field"><span>Amount (₹) *</span><input name="amount" type="number" min="0.01" step="0.01" required></label><label class="field"><span>Payment method</span><select name="paymentMethod"><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option><option value="card">Card</option><option value="other">Other</option></select></label>'+
+ '<label class="field"><span>Date</span><input name="date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label><label class="field span-two"><span>Description *</span><input name="description" required maxlength="300"></label><label class="field span-two"><span>Reference / receipt</span><input name="reference" maxlength="100"></label>'+
+ '<div class="form-actions span-two"><button class="primary-btn" type="submit">Save expense</button><span id="biz-expense-status" class="form-inline-status"></span></div></form></div></section>'+
+ '<section class="panel"><div class="panel-head"><h2>Expense register</h2><small>'+state.expenses.length+' entries</small></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Expense</th><th>Mode</th><th>Reference</th><th>Amount</th><th></th></tr></thead><tbody>'+
+ (state.expenses.length?state.expenses.map(x=>'<tr><td>'+businessDate(x.occurred_at)+'</td><td><strong>'+esc(x.category)+'</strong><div class="table-sub">'+esc(x.description)+'</div></td><td>'+esc(nice(x.payment_method))+'</td><td>'+esc(x.reference||"—")+'</td><td>'+businessMoney(x.amount)+'</td><td>'+(x.status==="posted"?'<button class="action-btn danger" data-biz-void-expense="'+esc(x.id)+'" type="button">Void</button>':businessStatus(x.status))+'</td></tr>').join(""):'<tr><td colspan="6"><div class="blank-state">No expenses recorded yet.</div></td></tr>')+'</tbody></table></div></section>';
+}
+function bindExpenses(){
+ const f=$("#biz-expense-form"),st=$("#biz-expense-status");f.addEventListener("submit",async e=>{e.preventDefault();const b=f.querySelector("button");b.disabled=true;try{await api("admin/business/expenses",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(f).entries()))});await loadBusinessLists();navigate("expenses");notify("Expense recorded.");}catch(err){st.textContent=err.message;notify(err.message);}finally{if(b.isConnected)b.disabled=false;}});
+ root.querySelectorAll("[data-biz-void-expense]").forEach(b=>b.addEventListener("click",async()=>{const reason=prompt("Reason for voiding this expense:");if(reason===null||!reason.trim())return;b.disabled=true;try{await api("admin/business/expenses/"+encodeURIComponent(b.dataset.bizVoidExpense)+"/void",{method:"POST",body:JSON.stringify({reason:reason.trim()})});await loadBusinessLists();navigate("expenses");notify("Expense voided; history retained.");}catch(err){notify(err.message);b.disabled=false;}}));
+}
+
 async function renderPage() {
   const title=NAV.find(item=>item[0]===state.page)?.[1]||"Overview";
   $("#current-page-title").textContent=title;
   const content=$("#page-content");
   try {
     if(state.page==="dashboard") content.innerHTML=renderDashboard();
+    if(state.page==="customers") { await loadBusinessLists();content.innerHTML=renderCustomers();bindCustomers(); }
+    if(state.page==="suppliers") { await loadBusinessLists();content.innerHTML=renderSuppliers();bindSuppliers(); }
+    if(state.page==="inventory") { const d=await api("admin/business/inventory");state.inventory=d.items||[];content.innerHTML=renderInventory();bindInventory(); }
+    if(state.page==="purchases") { const [s,p]=await Promise.all([api("admin/business/suppliers"),api("admin/business/purchases")]);state.suppliers=s.suppliers||[];state.purchases=p.purchases||[];content.innerHTML=renderPurchases();bindPurchases(); }
+    if(state.page==="pos") { const [c,i,v]=await Promise.all([api("admin/business/customers"),api("admin/business/inventory"),api("admin/business/sales")]);state.customers=c.customers||[];state.inventory=i.items||[];state.sales=v.sales||[];content.innerHTML=renderPos();bindPos(); }
+    if(state.page==="expenses") { const d=await api("admin/business/expenses");state.expenses=d.expenses||[];content.innerHTML=renderExpenses();bindExpenses(); }
         if(state.page==="products") { content.innerHTML=renderProducts();await refreshMedia();bindProductForm(); }
     if(state.page==="gallery") { await Promise.all([refreshMedia(),refreshGallery()]); content.innerHTML=renderGallery(); bindGalleryForm(); }
     if(state.page==="services") { content.innerHTML=renderServices();bindServiceForm(); }
