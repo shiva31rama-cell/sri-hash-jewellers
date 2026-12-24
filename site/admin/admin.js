@@ -1119,7 +1119,7 @@ function updatePosTotals(form){
  const discount=Math.max(0,Number(form.elements.discount?.value||0));
  const rate=Math.max(0,Number(form.elements.taxRateBps?.value||0));
  const taxable=Math.max(0,subtotal-discount);
- const tax=Math.round(taxable*rate)/10000;
+ const tax=Math.round(taxable*rate/100)/100;
  const total=taxable+tax;
  const paid=Math.max(0,Number(form.elements.paid?.value||0));
  const summary=form.querySelector("#biz-pos-totals");
