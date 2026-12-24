@@ -15,7 +15,6 @@ const PROFILE_DEFAULTS = {
   address: "Bhimavaram, Andhra Pradesh, India",
   hours: "Daily · 9:00 AM – 9:00 PM",
   mapUrl: "",
-  googleReviewUrl: "",
   instagramUrl: "",
   facebookUrl: "",
   youtubeUrl: "",
@@ -153,7 +152,7 @@ async function sha256Hex(value) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
 }
 async function recordEvent(env, request, payload) {
-  const allowed = new Set(["page_view", "product_interest", "google_review_click", "booking_cta", "contact_click"]);
+  const allowed = new Set(["page_view", "product_interest", "booking_cta", "contact_click"]);
   if (!allowed.has(payload.eventType)) return;
   const visitor = text(payload.visitorKey, 80);
   if (visitor.length < 12) return;
@@ -606,7 +605,7 @@ async function handleRequest({ request, env }) {
       next.primaryPhone = normalisePhone(next.primaryPhone);
       next.secondaryPhone = normalisePhone(next.secondaryPhone);
       next.whatsappNumber = normalisePhone(next.whatsappNumber);
-      for (const key of ["mapUrl", "googleReviewUrl", "instagramUrl", "facebookUrl", "youtubeUrl"]) {
+      for (const key of ["mapUrl", "instagramUrl", "facebookUrl", "youtubeUrl"]) {
         if (!validOutboundUrl(next[key])) return jsonBodyError(`${key} must be a valid HTTP or HTTPS URL.`);
       }
       if (!validPhone(next.primaryPhone)) return jsonBodyError("Add a valid primary contact number.");
@@ -946,114 +945,6 @@ async function handleRequest({ request, env }) {
       } catch(error) { return fail(error.message,409,"MEDIA_IN_USE"); }
     }
 
-    if (path === "admin/reviews" && method === "GET") {
-      const clicks = await env.DB.prepare("SELECT COUNT(*) AS n FROM page_events WHERE event_type='google_review_click'").first();
-      const required = ["GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","GOOGLE_REFRESH_TOKEN","GOOGLE_ACCOUNT_ID","GOOGLE_LOCATION_ID"];
-      const configured = required.every(key => Boolean(env[key]));
-      let connected = false;
-      let connectionNote = configured
-        ? "Google Business Profile credentials are configured. Use Sync now to verify the connection and refresh reviews."
-        : "Connect a verified Google Business Profile, obtain API access and owner OAuth consent, then add the five GOOGLE_* secrets listed in the README. Google does not provide reviewer phone numbers or private contact details.";
-      let averageRating = null;
-      let totalReviewCount = null;
-      let importedCount = null;
-      let syncedAt = "";
-      if (url.searchParams.get("sync") === "true") {
-        if (!configured) {
-          connectionNote = "Google review sync is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, GOOGLE_ACCOUNT_ID and GOOGLE_LOCATION_ID after API approval and owner authorisation.";
-        } else {
-          try {
-            const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-              method: "POST",
-              headers: { "content-type": "application/x-www-form-urlencoded" },
-              body: new URLSearchParams({
-                client_id: env.GOOGLE_CLIENT_ID,
-                client_secret: env.GOOGLE_CLIENT_SECRET,
-                refresh_token: env.GOOGLE_REFRESH_TOKEN,
-                grant_type: "refresh_token"
-              })
-            });
-            const tokenData = await tokenResponse.json().catch(() => ({}));
-            if (!tokenResponse.ok || !tokenData.access_token) {
-              connectionNote = "Google OAuth token refresh failed. Check the Cloudflare Google OAuth secrets and re-authorise the owner account if needed.";
-            } else {
-              const parent = "accounts/" + encodeURIComponent(env.GOOGLE_ACCOUNT_ID) + "/locations/" + encodeURIComponent(env.GOOGLE_LOCATION_ID);
-              let pageToken = "";
-              let imported = 0;
-              let pages = 0;
-              do {
-                const reviewsUrl = new URL("https://mybusiness.googleapis.com/v4/" + parent + "/reviews");
-                reviewsUrl.searchParams.set("pageSize", "50");
-                reviewsUrl.searchParams.set("orderBy", "updateTime desc");
-                if (pageToken) reviewsUrl.searchParams.set("pageToken", pageToken);
-                const reviewResponse = await fetch(reviewsUrl, { headers: { Authorization: "Bearer " + tokenData.access_token } });
-                const reviewData = await reviewResponse.json().catch(() => ({}));
-                if (!reviewResponse.ok) {
-                  connectionNote = reviewResponse.status === 403 || reviewResponse.status === 404
-                    ? "Google could not return reviews for this location. Confirm the location is verified, API access is approved, and the account/location IDs are correct."
-                    : "Google Business Profile review retrieval failed. Check API access and OAuth permissions, then try again.";
-                  break;
-                }
-                if (pages === 0) {
-                  averageRating = reviewData.averageRating ?? null;
-                  totalReviewCount = Number(reviewData.totalReviewCount || 0);
-                }
-                const stamp = nowIso();
-                const ratingMap = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
-                for (const review of (reviewData.reviews || [])) {
-                  const reviewId = String(review.reviewId || review.name || "");
-                  if (!reviewId) continue;
-                  const reviewer = review.reviewer || {};
-                  await env.DB.prepare(
-                    "INSERT INTO google_reviews(review_id,reviewer_name,reviewer_photo_url,rating,comment,created_at,updated_at,reply,media_json,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(review_id) DO UPDATE SET reviewer_name=excluded.reviewer_name,reviewer_photo_url=excluded.reviewer_photo_url,rating=excluded.rating,comment=excluded.comment,created_at=excluded.created_at,updated_at=excluded.updated_at,reply=excluded.reply,media_json=excluded.media_json,synced_at=excluded.synced_at"
-                  ).bind(
-                    reviewId,
-                    reviewer.isAnonymous ? "Anonymous Google user" : (reviewer.displayName || "Google reviewer"),
-                    reviewer.isAnonymous ? "" : (reviewer.profilePhotoUrl || ""),
-                    ratingMap[review.starRating] || 0,
-                    String(review.comment || "").slice(0, 5000),
-                    review.createTime || "",
-                    review.updateTime || "",
-                    String(review.reviewReply?.comment || "").slice(0, 5000),
-                    JSON.stringify(review.reviewMediaItems || []),
-                    stamp
-                  ).run();
-                  imported += 1;
-                }
-                pages += 1;
-                pageToken = reviewData.nextPageToken || "";
-              } while (pageToken && pages < 4);
-              importedCount = imported;
-              if (pages > 0 && !pageToken) {
-                connected = true;
-                syncedAt = nowIso();
-                connectionNote = "Google reviews synced from the connected, verified location. Anonymous reviewers stay anonymous.";
-              } else if (pages > 0 && pageToken && pages >= 4) {
-                connected = true;
-                syncedAt = nowIso();
-                connectionNote = "The first 200 Google reviews were synced. Run Sync again to retrieve the next page set.";
-              }
-            }
-          } catch (error) {
-            connectionNote = "Google review sync could not complete. Check API approval, verified location and OAuth configuration.";
-            console.error("Sri Hash Google review sync error:", String(error?.message || "unknown"));
-          }
-        }
-      }
-      const reviews = await rows(env.DB.prepare("SELECT * FROM google_reviews ORDER BY created_at DESC LIMIT 200"));
-      const latestSync = await env.DB.prepare("SELECT MAX(synced_at) AS synced_at FROM google_reviews").first();
-      return json({
-        reviews,
-        reviewLinkClicks: Number(clicks?.n || 0),
-        connected,
-        configured,
-        averageRating,
-        totalReviewCount,
-        importedCount,
-        syncedAt: syncedAt || latestSync?.synced_at || "",
-        connectionNote
-      });
-    }
     if (path === "admin/gold-bill-photo" && method === "POST") {
       if (!env.MEDIA) return fail("Bill-photo uploads are unavailable until the Cloudflare R2 MEDIA binding is configured.", 503, "MEDIA_NOT_CONFIGURED");
       const parsed = await parseUpload(request, 52 * 1024 * 1024);
